@@ -94,6 +94,26 @@ class D3D11CommandProcessor : public CommandProcessor {
   void UnbindComputeResources(uint32_t srv_count, uint32_t uav_count, uint32_t cbuffer_count = 0);
   // Must be done before binding the shared memory for writing.
   void UnbindSharedMemoryFromGraphics();
+  // Measures the GPU time of what's submitted within the scope, if statistics are recorded.
+  // Within another scope, belongs to the outer one.
+  class GpuPhaseScope {
+   public:
+    GpuPhaseScope(D3D11CommandProcessor& command_processor, GpuTelemetry::GpuPhase phase)
+        : command_processor_(command_processor),
+          is_open_(command_processor.BeginGpuPhase(phase)) {}
+    GpuPhaseScope(const GpuPhaseScope&) = delete;
+    GpuPhaseScope& operator=(const GpuPhaseScope&) = delete;
+    ~GpuPhaseScope() {
+      if (is_open_) {
+        command_processor_.EndGpuPhase();
+      }
+    }
+
+   private:
+    D3D11CommandProcessor& command_processor_;
+    bool is_open_;
+  };
+
   void CountDispatch() { telemetry_.Add(GpuTelemetry::kDispatches); }
 
   // Waits until the GPU has executed everything issued so far (for one-off
@@ -260,10 +280,21 @@ class D3D11CommandProcessor : public CommandProcessor {
     Microsoft::WRL::ComPtr<ID3D11Query> end;
     uint64_t telemetry_frame = 0;
     bool pending = false;
+    // The queries are kept to be used again, the first phase_count are of the frame.
+    struct Phase {
+      Microsoft::WRL::ComPtr<ID3D11Query> begin;
+      Microsoft::WRL::ComPtr<ID3D11Query> end;
+      GpuTelemetry::GpuPhase phase;
+    };
+    std::vector<Phase> phases;
+    size_t phase_count = 0;
   };
+  bool BeginGpuPhase(GpuTelemetry::GpuPhase phase);
+  void EndGpuPhase();
   FrameTimestamps frame_timestamps_[kQueueFrames + 1];
   uint32_t frame_timestamps_index_ = 0;
   bool frame_timestamps_open_ = false;
+  bool gpu_phase_open_ = false;
 
   std::unique_ptr<D3D11SharedMemory> shared_memory_;
   std::unique_ptr<D3D11PrimitiveProcessor> primitive_processor_;

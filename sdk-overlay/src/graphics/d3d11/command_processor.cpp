@@ -257,8 +257,22 @@ void D3D11CommandProcessor::UpdateCompletedFrame() {
     }
     timestamps.pending = false;
     if (!disjoint.Disjoint && disjoint.Frequency && end >= begin) {
-      telemetry_.SetGpuTime(timestamps.telemetry_frame,
-                            double(end - begin) * 1000.0 / double(disjoint.Frequency));
+      const double to_milliseconds = 1000.0 / double(disjoint.Frequency);
+      GpuTelemetry::GpuPhaseTimes phases{};
+      for (size_t i = 0; i < timestamps.phase_count; ++i) {
+        const FrameTimestamps::Phase& phase = timestamps.phases[i];
+        UINT64 phase_begin, phase_end;
+        // Ended before the whole frame, so available.
+        if (context->GetData(phase.begin.Get(), &phase_begin, sizeof(phase_begin),
+                             D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK &&
+            context->GetData(phase.end.Get(), &phase_end, sizeof(phase_end),
+                             D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK &&
+            phase_end >= phase_begin) {
+          phases[phase.phase] += double(phase_end - phase_begin) * to_milliseconds;
+        }
+      }
+      telemetry_.SetGpuTime(timestamps.telemetry_frame, double(end - begin) * to_milliseconds,
+                            &phases);
     }
   }
 }
@@ -334,6 +348,7 @@ void D3D11CommandProcessor::BeginFrameIfNeeded() {
     }
     if (timestamps.disjoint && !timestamps.pending) {
       timestamps.telemetry_frame = telemetry_.frame();
+      timestamps.phase_count = 0;
       GetContext()->Begin(timestamps.disjoint.Get());
       GetContext()->End(timestamps.begin.Get());
       frame_timestamps_open_ = true;
@@ -354,6 +369,36 @@ void D3D11CommandProcessor::BeginFrameIfNeeded() {
   render_target_cache_->BeginFrame();
   texture_cache_->BeginFrame();
   primitive_processor_->BeginFrame();
+}
+
+bool D3D11CommandProcessor::BeginGpuPhase(GpuTelemetry::GpuPhase phase) {
+  if (!frame_timestamps_open_ || gpu_phase_open_) {
+    return false;
+  }
+  FrameTimestamps& timestamps = frame_timestamps_[frame_timestamps_index_];
+  if (timestamps.phase_count >= timestamps.phases.size()) {
+    FrameTimestamps::Phase new_phase;
+    D3D11_QUERY_DESC timestamp_desc = {D3D11_QUERY_TIMESTAMP, 0};
+    if (FAILED(GetDevice()->CreateQuery(&timestamp_desc, &new_phase.begin)) ||
+        FAILED(GetDevice()->CreateQuery(&timestamp_desc, &new_phase.end))) {
+      return false;
+    }
+    timestamps.phases.push_back(std::move(new_phase));
+  }
+  timestamps.phases[timestamps.phase_count].phase = phase;
+  GetContext()->End(timestamps.phases[timestamps.phase_count].begin.Get());
+  gpu_phase_open_ = true;
+  return true;
+}
+
+void D3D11CommandProcessor::EndGpuPhase() {
+  gpu_phase_open_ = false;
+  if (!frame_timestamps_open_) {
+    return;
+  }
+  FrameTimestamps& timestamps = frame_timestamps_[frame_timestamps_index_];
+  GetContext()->End(timestamps.phases[timestamps.phase_count].end.Get());
+  ++timestamps.phase_count;
 }
 
 void D3D11CommandProcessor::EndFrame() {
@@ -545,6 +590,8 @@ bool D3D11CommandProcessor::SetupContext() {
        fmt::format("{}x{}", draw_resolution_scale_x, draw_resolution_scale_y)},
       {"native_2x_msaa", render_target_cache_->msaa_2x_supported() ? "true" : "false"},
       {"memory_budget_mb", fmt::format("{}", REXCVAR_GET(d3d11_memory_budget_mb))},
+      {"stencil_transfer_scan",
+       rex::cvar::Query<bool>("d3d11_stencil_transfer_scan") ? "true" : "false"},
       {"present_idleclean_sync", present_idle_clean_sync_enabled_ ? "true" : "false"},
       {"readback_memexport",
        IsReadbackMemexportEnabled(REXCVAR_GET(d3d11_readback_memexport)) ? "true" : "false"},
@@ -2158,6 +2205,7 @@ bool D3D11CommandProcessor::IssueCopy() {
   }
   GpuTelemetry::ScopedNanosecondTimer timer(telemetry_, GpuTelemetry::kResolveNanoseconds);
   BeginFrameIfNeeded();
+  GpuPhaseScope gpu_phase(*this, GpuTelemetry::kGpuResolves);
   uint32_t written_address = 0, written_length = 0;
   if (!render_target_cache_->Resolve(*memory_, *shared_memory_, *texture_cache_, written_address,
                                      written_length)) {

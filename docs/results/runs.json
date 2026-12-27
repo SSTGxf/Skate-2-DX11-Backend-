@@ -135,7 +135,7 @@
     "gpu_errors": 0,
     "name": "20261227-1658-dx11",
     "build": "538262f",
-    "note": "First run on this GPU. Uses 947 of 1,233 MB. Limited by the GPU, also in menus",
+    "note": "First run on this GPU, driver 388.13. Uses 947 of 1,233 MB. Limited by the GPU, also in menus",
     "average_fps": 16.219,
     "low_1_percent_fps": 7.208,
     "failed_draws": 0,

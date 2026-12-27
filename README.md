@@ -13,7 +13,7 @@ Every run of the game so far, newest first, on one PC running Windows 11. **Targ
 <!-- results:begin -->
 | Run | GPU | API, scale, mode | Average FPS | Gameplay FPS (1% low) | Build | Notes | Files |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-27 16:58 | GTX 570 | DX11, 1×, unlimited | 16.2 | **16.2** (8.2) | 538262f | First run on this GPU. Uses 947 of 1,233 MB. Limited by the GPU, also in menus | [log](docs/results/20261227-1658-dx11.log), [stats](docs/results/20261227-1658-dx11.json), [frames](docs/results/20261227-1658-dx11.csv.gz) |
+| 2026-12-27 16:58 | GTX 570 | DX11, 1×, unlimited | 16.2 | **16.2** (8.2) | 538262f | First run on this GPU, driver 388.13. Uses 947 of 1,233 MB. Limited by the GPU, also in menus | [log](docs/results/20261227-1658-dx11.log), [stats](docs/results/20261227-1658-dx11.json), [frames](docs/results/20261227-1658-dx11.csv.gz) |
 | 2026-12-27 16:44 | RX 5700 XT | DX11, 2×, unlimited | 58.7 | **50.6** (30.6) | 538262f | Picture reported as perfect, with MSI Afterburner running. Limited by the CPU in gameplay | [log](docs/results/20261227-1644-dx11.log), [stats](docs/results/20261227-1644-dx11.json), [frames](docs/results/20261227-1644-dx11.csv.gz) |
 | 2026-12-27 16:37 | RX 5700 XT | DX11, 1×, 60 FPS | 33.4 | **29.3** (17.3) | 7bb5ab1 |  | [log](docs/results/20261227-1637-dx11.log), [stats](docs/results/20261227-1637-dx11.json), [frames](docs/results/20261227-1637-dx11.csv.gz) |
 | 2026-12-27 16:35 | RX 5700 XT | DX11, 2×, unlimited | not recorded | - | 7bb5ab1 |  | [log](docs/results/20261227-1635-dx11.log) |

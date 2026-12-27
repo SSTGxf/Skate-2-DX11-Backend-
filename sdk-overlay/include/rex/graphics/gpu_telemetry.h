@@ -103,6 +103,16 @@ class GpuTelemetry {
         kGaugeCount,
   };
 
+  // Parts of the GPU time of a frame. The rest is mostly the draws of the guest.
+  enum GpuPhase : uint32_t {
+    // Between render targets sharing the same EDRAM.
+    kGpuTransfers,
+    // From the EDRAM to the memory, with the transfers and the clears they need.
+    kGpuResolves,
+    kGpuPhaseCount,
+  };
+  using GpuPhaseTimes = std::array<double, kGpuPhaseCount>;
+
   struct FrameTimeStatistics {
     size_t frame_count = 0;
     double duration_seconds = 0.0;
@@ -187,7 +197,7 @@ class GpuTelemetry {
 
   // The GPU time becomes known a few frames later. It's written to the row of the
   // frame it's for.
-  void SetGpuTime(uint64_t frame, double milliseconds);
+  void SetGpuTime(uint64_t frame, double milliseconds, const GpuPhaseTimes* phases = nullptr);
   // Called on every guest swap.
   void EndFrame();
 
@@ -201,6 +211,8 @@ class GpuTelemetry {
     double time_seconds = 0.0;
     double frame_ms = 0.0;
     double gpu_ms = -1.0;
+    bool has_gpu_phases = false;
+    GpuPhaseTimes gpu_phases{};
     std::array<uint64_t, kCounterCount> counters{};
     std::array<uint64_t, kGaugeCount> gauges{};
   };
@@ -227,6 +239,8 @@ class GpuTelemetry {
   std::vector<Row> pending_rows_;
   std::vector<float> frame_times_ms_;
   std::vector<float> gpu_times_ms_;
+  GpuPhaseTimes gpu_phase_totals_ms_{};
+  size_t gpu_phase_frame_count_ = 0;
 };
 
 }  // namespace rex::graphics

@@ -131,7 +131,7 @@ void GpuTelemetry::Initialize(std::vector<std::pair<std::string, std::string>> p
     if (!csv_file_) {
       REXGPU_ERROR("Failed to open {} for writing GPU telemetry", csv_path);
     } else {
-      std::string header = "frame,time_s,frame_ms,gpu_ms";
+      std::string header = "frame,time_s,frame_ms,gpu_ms,gpu_transfer_ms,gpu_resolve_ms";
       for (const char* name : kCounterNames) {
         header += ',';
         header += name;
@@ -154,6 +154,8 @@ void GpuTelemetry::Initialize(std::vector<std::pair<std::string, std::string>> p
   pending_rows_.clear();
   frame_times_ms_.clear();
   gpu_times_ms_.clear();
+  gpu_phase_totals_ms_ = {};
+  gpu_phase_frame_count_ = 0;
 }
 
 void GpuTelemetry::Shutdown() {
@@ -172,12 +174,22 @@ void GpuTelemetry::Shutdown() {
   recording_ = false;
 }
 
-void GpuTelemetry::SetGpuTime(uint64_t frame, double milliseconds) {
+void GpuTelemetry::SetGpuTime(uint64_t frame, double milliseconds, const GpuPhaseTimes* phases) {
   for (Row& row : pending_rows_) {
     if (row.frame == frame) {
       row.gpu_ms = milliseconds;
+      if (phases) {
+        row.has_gpu_phases = true;
+        row.gpu_phases = *phases;
+      }
       if (row.time_seconds >= skip_seconds_) {
         gpu_times_ms_.push_back(float(milliseconds));
+        if (phases) {
+          for (uint32_t i = 0; i < kGpuPhaseCount; ++i) {
+            gpu_phase_totals_ms_[i] += (*phases)[i];
+          }
+          ++gpu_phase_frame_count_;
+        }
       }
       break;
     }
@@ -235,6 +247,12 @@ void GpuTelemetry::WriteRow(const Row& row) {
   if (row.gpu_ms >= 0.0) {
     line += fmt::format("{:.4f}", row.gpu_ms);
   }
+  for (double phase_ms : row.gpu_phases) {
+    line += ',';
+    if (row.has_gpu_phases) {
+      line += fmt::format("{:.4f}", phase_ms);
+    }
+  }
   for (uint64_t value : row.counters) {
     line += fmt::format(",{}", value);
   }
@@ -258,6 +276,13 @@ std::string GpuTelemetry::BuildJsonSummary() const {
   // possible if nothing else was limiting.
   json += "  \"gpu_time\": " +
           FormatStatistics(CalculateFrameTimeStatistics(gpu_times_ms_), "  ") + ",\n";
+  if (gpu_phase_frame_count_) {
+    json += fmt::format(
+        "  \"gpu_time_parts\": {{\n    \"transfer_average_ms\": {:.3f},\n"
+        "    \"resolve_average_ms\": {:.3f}\n  }},\n",
+        gpu_phase_totals_ms_[kGpuTransfers] / double(gpu_phase_frame_count_),
+        gpu_phase_totals_ms_[kGpuResolves] / double(gpu_phase_frame_count_));
+  }
   json += fmt::format("  \"total_frames\": {},\n  \"totals\": {{", frame_);
   for (uint32_t i = 0; i < kCounterCount; ++i) {
     json += fmt::format("{}\n    \"{}\": {}", i ? "," : "", kCounterNames[i], totals_[i]);

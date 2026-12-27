@@ -317,6 +317,43 @@ void BuildConstantColorPixelShader(bool is_uint, std::vector<uint32_t>& containe
   WriteContainer(blobs, container_out);
 }
 
+void BuildBitTestVertexShader(std::vector<uint32_t>& container_out) {
+  ScopedShaderModel5_0 scoped_shader_model;
+  std::vector<Blob> blobs;
+  // Semantic name offset, semantic index, system value, component type (3 - float),
+  // register, masks.
+  std::vector<uint32_t> input_signature = {1, 8, 32, 0, 0, 3, 0, 0b0011 | (0b0011 << 8)};
+  dxbc::AppendAlignedString(input_signature, "POSITION");
+  blobs.emplace_back(kFourCCInputSignature, std::move(input_signature));
+  std::vector<uint32_t> output_signature = {
+      1, 8, 32, 0, uint32_t(dxbc::Name::kPosition), 3, 0, 0b1111};
+  dxbc::AppendAlignedString(output_signature, "SV_Position");
+  blobs.emplace_back(kFourCCOutputSignature, std::move(output_signature));
+  std::vector<uint32_t> program;
+  program.push_back(dxbc::VersionToken(dxbc::ProgramType::kVertexShader, 5, 0));
+  program.push_back(0);
+  dxbc::Statistics stat;
+  std::memset(&stat, 0, sizeof(stat));
+  dxbc::Assembler a(program, stat);
+  a.OpDclGlobalFlags(0);
+  a.OpDclConstantBuffer(dxbc::Src::CB(dxbc::Src::Dcl, 0, 0, 0), 1);
+  a.OpDclResourceRaw(dxbc::Src::T(dxbc::Src::Dcl, 0, 0, 0));
+  a.OpDclInput(dxbc::Dest::V1D(0, 0b0011));
+  a.OpDclOutputSIV(dxbc::Dest::O(0), dxbc::Name::kPosition);
+  a.OpDclTemps(1);
+  a.OpLdRaw(dxbc::Dest::R(0, 0b0001), dxbc::Src::LU(0),
+            dxbc::Src::T(0, 0, dxbc::Src::kXXXX));
+  a.OpAnd(dxbc::Dest::R(0, 0b0001), dxbc::Src::R(0, dxbc::Src::kXXXX),
+          dxbc::Src::CB(0, 0, 0, dxbc::Src::kXXXX));
+  a.OpMovC(dxbc::Dest::O(0, 0b0011), dxbc::Src::R(0, dxbc::Src::kXXXX), dxbc::Src::V1D(0),
+           dxbc::Src::LF(-2.0f));
+  a.OpMov(dxbc::Dest::O(0, 0b1100), dxbc::Src::LF(0.0f, 0.0f, 0.0f, 1.0f));
+  a.OpRet();
+  program[1] = uint32_t(program.size());
+  blobs.emplace_back(kFourCCShaderEx, std::move(program));
+  WriteContainer(blobs, container_out);
+}
+
 bool ConvertMemExportVertexShaderToCompute(const void* dxbc, size_t dxbc_size,
                                            std::vector<uint32_t>& container_out,
                                            std::string& error_out) {

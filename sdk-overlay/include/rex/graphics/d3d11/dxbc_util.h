@@ -18,6 +18,11 @@ namespace rex::graphics::d3d11 {
 // ps_5_0 returning the first vector of b0 as float4 or uint4 SV_Target0.
 void BuildConstantColorPixelShader(bool is_uint, std::vector<uint32_t>& container_out);
 
+// vs_5_0 with the inputs of passthrough_position_xy_vs, returning the position if the first
+// dword of the raw buffer t0 has any of the bits of the first dword of b0, and otherwise the
+// same point for all vertices, so nothing is rasterized.
+void BuildBitTestVertexShader(std::vector<uint32_t>& container_out);
+
 // Memory export from vertex shaders on feature level 11_0, where only pixel
 // and compute shaders may write to buffers.
 //

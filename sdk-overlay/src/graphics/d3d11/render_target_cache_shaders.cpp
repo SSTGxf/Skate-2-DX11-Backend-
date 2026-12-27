@@ -7,7 +7,7 @@
  *
  * The generators are those of the Direct3D 12 render target cache (originally
  * from Xenia, Copyright 2022 Ben Vanik, BSD license), without changes to the
- * generated instructions, so both backends reinterpret EDRAM contents
+ * generated instructions besides the added stencil bit scan, so both backends reinterpret EDRAM contents
  * identically. They emit shader model 5.1 code, which is converted to shader
  * model 5.0 by ConvertDxbcToShaderModel5_0 before being used on Direct3D 11.
  */
@@ -754,6 +754,11 @@ void D3D11RenderTargetCache::BuildTransferShader(TransferShaderKey key) {
                                                         : dxbc::ResourceReturnType::kFloat),
                     dxbc::Src::T(dxbc::Src::Dcl, srv_index_host_depth,
                                  kTransferSRVRegisterHostDepth, kTransferSRVRegisterHostDepth));
+  }
+  if (key.stencil_scan) {
+    // Not in the resource definitions, which aren't kept in shader model 5.0.
+    a.OpDclUnorderedAccessViewRaw(dxbc::kUAVFlagGloballyCoherentAccess,
+                                  dxbc::Src::U(dxbc::Src::Dcl, 0, 0, 0));
   }
   a.OpDclInputPSSIV(dxbc::InterpolationMode::kLinearNoPerspective,
                     dxbc::Dest::V1D(kInputRegisterPosition, 0b0011), dxbc::Name::kPosition);
@@ -1922,6 +1927,22 @@ void D3D11RenderTargetCache::BuildTransferShader(TransferShaderKey key) {
         break;
       case TransferOutput::kStencilBit:
         // Discard the sample if the needed stencil bit is not set.
+        if (key.stencil_scan) {
+          // Collect the bits that are set in any sample. Most samples have nothing new, so
+          // check that first: atomics of all of them at the same address would be slow.
+          a.OpAnd(dxbc::Dest::R(0, 0b0001), dxbc::Src::R(1, dxbc::Src::kXXXX),
+                  dxbc::Src::LU(UINT8_MAX));
+          a.OpLdRaw(dxbc::Dest::R(0, 0b0010), dxbc::Src::LU(0),
+                    dxbc::Src::U(0, 0, dxbc::Src::kXXXX));
+          a.OpNot(dxbc::Dest::R(0, 0b0010), dxbc::Src::R(0, dxbc::Src::kYYYY));
+          a.OpAnd(dxbc::Dest::R(0, 0b0010), dxbc::Src::R(0, dxbc::Src::kXXXX),
+                  dxbc::Src::R(0, dxbc::Src::kYYYY));
+          a.OpIf(true, dxbc::Src::R(0, dxbc::Src::kYYYY));
+          a.OpAtomicOr(dxbc::Dest::U(0, 0, 0b0000), dxbc::Src::LU(0), 1,
+                       dxbc::Src::R(0, dxbc::Src::kXXXX));
+          a.OpEndIf();
+          break;
+        }
         assert_true(cbuffer_index_stencil_mask != UINT32_MAX);
         a.OpAnd(dxbc::Dest::R(0, 0b0001), dxbc::Src::R(1, dxbc::Src::kXXXX),
                 dxbc::Src::CB(cbuffer_index_stencil_mask, kTransferCBVRegisterStencilMask, 0,

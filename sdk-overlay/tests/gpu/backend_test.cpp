@@ -85,6 +85,9 @@ REXCVAR_DEFINE_INT32(test_draw_benchmark, 0, "Test",
                      "Measure the CPU time of submitting this many frames of 5000 draws instead");
 REXCVAR_DEFINE_BOOL(test_draw_benchmark_profile, false, "Test",
                     "Sample what the GPU commands thread executes during the benchmark");
+REXCVAR_DEFINE_INT32(test_transfer_benchmark, 0, "Test",
+                     "Transfer between depth and color render targets in this many frames instead, "
+                     "for measuring with --gpu_telemetry_json");
 REXCVAR_DEFINE_STRING(test_shader_storage, "", "Test", "Directory for the persistent shader storage");
 REXCVAR_DEFINE_STRING(test_filter, "", "Test", "Only run the scenes containing this in the name");
 
@@ -1599,6 +1602,32 @@ int DrawBenchmark(Gpu& gpu, uint32_t frame_count) {
   return 0;
 }
 
+// The same EDRAM range used as depth with stencil and as color in turns, with one stencil
+// bit used.
+int TransferBenchmark(Gpu& gpu, uint32_t frame_count) {
+  constexpr uint32_t kTransferPairs = 16;
+  for (uint32_t i = 0; i < frame_count; ++i) {
+    BeginScene(gpu, MsaaSamples::k4X, ColorRenderTargetFormat::k_8_8_8_8,
+               DepthRenderTargetFormat::kD24S8, 0x80000001);
+    for (uint32_t j = 0; j < kTransferPairs; ++j) {
+      gpu.SetColorTarget(0, kDepthBase, ColorRenderTargetFormat::k_8_8_8_8);
+      gpu.SetDepthTarget(0, DepthRenderTargetFormat::kD24S8);
+      gpu.SetDepthControl(false, false, xenos::CompareFunction::kAlways);
+      DrawVertices(gpu, PrimitiveType::kRectangleList,
+                   SolidRectangle(-1.0f, 1.0f, -0.8f, 0.8f, 0.25f,
+                                  {1 / 255.0f, 0x22 / 255.0f, 0x33 / 255.0f, 0x44 / 255.0f}));
+      gpu.SetColorTarget(0, 0, ColorRenderTargetFormat::k_8_8_8_8);
+      gpu.SetDepthTarget(kDepthBase, DepthRenderTargetFormat::kD24S8);
+      gpu.SetDepthControl(true, false, xenos::CompareFunction::kGreater);
+      DrawVertices(gpu, PrimitiveType::kRectangleList,
+                   SolidRectangle(-1.0f, 1.0f, 1.0f, -1.0f, 0.3f, kGreen));
+    }
+    gpu.Submit();
+    SceneSwap(gpu);
+  }
+  return g_failure_count ? 1 : 0;
+}
+
 struct Scene {
   const char* name;
   std::function<Outputs(Gpu&)> function;
@@ -2111,6 +2140,11 @@ int Main(int argc, char** argv) {
   }
   if (!REXCVAR_GET(test_shader_storage).empty()) {
     gpu.graphics().InitializeShaderStorage(REXCVAR_GET(test_shader_storage), 0x54455354, true);
+  }
+  if (REXCVAR_GET(test_transfer_benchmark)) {
+    int result = TransferBenchmark(gpu, uint32_t(REXCVAR_GET(test_transfer_benchmark)));
+    gpu.Shutdown();
+    return result;
   }
   if (REXCVAR_GET(test_draw_benchmark)) {
     int result = DrawBenchmark(gpu, uint32_t(REXCVAR_GET(test_draw_benchmark)));

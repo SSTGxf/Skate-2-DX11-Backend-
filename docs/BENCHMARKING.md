@@ -76,8 +76,10 @@ The statistics of Direct3D 11 also tell where the time of the thread that proces
 | `guest_wait_ns` | Waiting for the game: its commands, or its own synchronization |
 | `draw_cpu_ns` | Processing draws, including the Direct3D driver and `rt_transfer_cpu_ns` |
 | `resolve_cpu_ns`, `swap_cpu_ns` | Resolves, and the end of the frame |
-| `frame_queue_wait_us` (microseconds) | Waiting for the GPU |
+| `frame_queue_wait_us` (microseconds) | Waiting for the GPU. Usually within `draw_cpu_ns` too |
 
-A high `draw_cpu_ns` means that the CPU or the driver is the limit, and a high `frame_queue_wait_us` the GPU. Use the unlimited mode for this: the 60 FPS mode rounds slow frames down to 30 FPS.
+Of the GPU time, `gpu_transfer_ms` is moving data between render targets that share EDRAM, and `gpu_resolve_ms` is copying them to memory. The rest of `gpu_ms` is mostly the draws of the game. `gpu_ms` also includes any time in which the GPU waits for the CPU.
+
+A high `draw_cpu_ns` without the queue wait means that the CPU or the driver is the limit. A high `frame_queue_wait_us` means the GPU. Drivers can also wait for the GPU in other places, so if the frame rate hardly depends on the number of draws, it's the GPU too. Use the unlimited mode for this: the 60 FPS mode rounds slow frames down to 30 FPS.
 
 `gpu_backend_test.exe --test_backend=d3d11 --test_draw_benchmark=200` measures the CPU cost of draws without the game.

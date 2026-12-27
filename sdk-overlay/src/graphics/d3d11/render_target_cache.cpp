@@ -31,6 +31,10 @@
 #include <rex/logging.h>
 #include <rex/math.h>
 
+REXCVAR_DEFINE_BOOL(d3d11_stencil_transfer_scan, true, "GPU/D3D11",
+                    "Without stencil reference output, find out which stencil bits are used before "
+                    "transferring stencil between render targets, to skip the passes of the others")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(d3d11_stencil_reference_output, true, "GPU/D3D11",
                     "Transfer stencil in one pass using SV_StencilRef where the device supports it "
                     "(never on Fermi, or in the feature level 11_0 compatibility mode) instead of "
@@ -324,6 +328,37 @@ bool D3D11RenderTargetCache::Initialize() {
     return false;
   }
 
+  if (!use_stencil_reference_output_ && REXCVAR_GET(d3d11_stencil_transfer_scan)) {
+    BuildBitTestVertexShader(converted_shader_);
+    D3D11_BUFFER_DESC scan_desc = {};
+    scan_desc.ByteWidth = 16;
+    scan_desc.Usage = D3D11_USAGE_DEFAULT;
+    scan_desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE;
+    scan_desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS;
+    D3D11_UNORDERED_ACCESS_VIEW_DESC scan_uav_desc = {};
+    scan_uav_desc.Format = DXGI_FORMAT_R32_TYPELESS;
+    scan_uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+    scan_uav_desc.Buffer.NumElements = 4;
+    scan_uav_desc.Buffer.Flags = D3D11_BUFFER_UAV_FLAG_RAW;
+    D3D11_SHADER_RESOURCE_VIEW_DESC scan_srv_desc = {};
+    scan_srv_desc.Format = DXGI_FORMAT_R32_TYPELESS;
+    scan_srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFEREX;
+    scan_srv_desc.BufferEx.NumElements = 4;
+    scan_srv_desc.BufferEx.Flags = D3D11_BUFFEREX_SRV_FLAG_RAW;
+    if (FAILED(device->CreateVertexShader(converted_shader_.data(),
+                                          converted_shader_.size() * sizeof(uint32_t), nullptr,
+                                          &stencil_scan_vs_)) ||
+        FAILED(device->CreateBuffer(&scan_desc, nullptr, &stencil_scan_buffer_)) ||
+        FAILED(device->CreateUnorderedAccessView(stencil_scan_buffer_.Get(), &scan_uav_desc,
+                                                 &stencil_scan_uav_)) ||
+        FAILED(device->CreateShaderResourceView(stencil_scan_buffer_.Get(), &scan_srv_desc,
+                                                &stencil_scan_srv_))) {
+      REXGPU_ERROR("D3D11RenderTargetCache: Failed to create the stencil scan objects");
+      Shutdown();
+      return false;
+    }
+  }
+
   // Fixed-function state.
   D3D11_RASTERIZER_DESC rasterizer_desc = {};
   rasterizer_desc.FillMode = D3D11_FILL_SOLID;
@@ -407,6 +442,10 @@ void D3D11RenderTargetCache::Shutdown(bool from_destructor) {
   for (auto& buffer : stencil_bit_constants_) {
     buffer.Reset();
   }
+  stencil_scan_vs_.Reset();
+  stencil_scan_srv_.Reset();
+  stencil_scan_uav_.Reset();
+  stencil_scan_buffer_.Reset();
   for (auto& shader : host_depth_store_shaders_) {
     shader.Reset();
   }
@@ -1039,6 +1078,7 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
   }
   GpuTelemetry::ScopedNanosecondTimer timer(command_processor_.telemetry(),
                                             GpuTelemetry::kTransferNanoseconds);
+  D3D11CommandProcessor::GpuPhaseScope gpu_phase(command_processor_, GpuTelemetry::kGpuTransfers);
 
   ID3D11DeviceContext* context = command_processor_.GetContext();
 
@@ -1254,15 +1294,49 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
           }
         }
 
+        bool is_stencil_bit = (bindings & kTransferBindingStencilMaskConstantBit) != 0;
+        // Few of the bits are usually used, but each needs a pass of the whole area. So first
+        // find out which are.
+        ID3D11PixelShader* scan_shader = nullptr;
+        if (is_stencil_bit && stencil_scan_vs_) {
+          TransferShaderKey scan_shader_key = it->shader_key;
+          scan_shader_key.stencil_scan = 1;
+          scan_shader = GetOrCreateTransferShader(scan_shader_key);
+        }
+        if (scan_shader) {
+          static const UINT kZero[4] = {};
+          ID3D11UnorderedAccessView* scan_uav = stencil_scan_uav_.Get();
+          context->ClearUnorderedAccessViewUint(scan_uav, kZero);
+          // With the destination still bound for its sample count.
+          context->OMSetRenderTargetsAndUnorderedAccessViews(0, nullptr, dest.dsv(), 0, 1,
+                                                             &scan_uav, nullptr);
+          context->OMSetDepthStencilState(depth_disabled_state_.Get(), 0);
+          context->PSSetShader(scan_shader, nullptr, 0);
+          context->Draw(vertex_count, first_vertex);
+          ++statistics_.transfer_draws;
+          context->OMSetRenderTargets(0, nullptr, dest.dsv());
+          ID3D11ShaderResourceView* scan_srv = stencil_scan_srv_.Get();
+          context->VSSetShaderResources(0, 1, &scan_srv);
+          context->VSSetShader(stencil_scan_vs_.Get(), nullptr, 0);
+        }
+
         context->PSSetShader(shader, nullptr, 0);
-        if (bindings & kTransferBindingStencilMaskConstantBit) {
+        if (is_stencil_bit) {
           for (uint32_t j = 0; j < 8; ++j) {
             ID3D11Buffer* stencil_bit_constants = stencil_bit_constants_[j].Get();
             context->PSSetConstantBuffers(kTransferCBVRegisterStencilMask, 1,
                                           &stencil_bit_constants);
+            if (scan_shader) {
+              context->VSSetConstantBuffers(0, 1, &stencil_bit_constants);
+            }
             context->OMSetDepthStencilState(stencil_bit_states_[j].Get(), UINT8_MAX);
             context->Draw(vertex_count, first_vertex);
             ++statistics_.transfer_draws;
+          }
+          if (scan_shader) {
+            ID3D11ShaderResourceView* null_srv = nullptr;
+            context->VSSetShaderResources(0, 1, &null_srv);
+            context->VSSetShader(rectangle_vs_.Get(), nullptr, 0);
           }
         } else {
           context->OMSetDepthStencilState(

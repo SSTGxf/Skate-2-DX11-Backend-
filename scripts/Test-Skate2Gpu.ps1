@@ -61,6 +61,7 @@ foreach ($scale in $Scales) {
     $common = @("--draw_resolution_scale_x=$scale", "--draw_resolution_scale_y=$scale")
     $d3d11 = $common + @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex")
     Invoke-Test "d3d11-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @("--test_output=out-d3d11-${scale}x", "--gpu_telemetry_json=d3d11-${scale}x.json"))
+    Invoke-Test "d3d11-all-stencil-passes-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_stencil_transfer_scan=false', '--test_filter=depth'))
     Invoke-Test "d3d11-max-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_feature_level=max'))
     # Tiled resources, which Direct3D 12 uses for scaling, don't work in WARP on Windows Server
     # 2022, and rasterizer ordered views are too slow there.

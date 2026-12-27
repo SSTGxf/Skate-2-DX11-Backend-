@@ -22,7 +22,7 @@ The runs themselves are in the [README](../README.md#direct3d-11-test-results).
 | 2 to 3 FPS | Fixed: the presentation blocked the rendering |
 | 30 FPS in gameplay on the RX 5700 XT | Improved to about 50 at 2x, with dips to 46 in a busy area. The limit is the CPU time of about 5,000 draws per frame. Being worked on |
 | Pauses when loading or entering a new area | Fewer, not gone. The shader cache was cleared on every change of resolution scale, which is fixed |
-| 16 FPS on the GTX 570 | Being worked on. The menus are as slow as gameplay, so it isn't the number of draws. The main suspect is the eight passes of stencil transfers, not measured yet |
+| 16 FPS on the GTX 570 | Being worked on. The menus are as slow as gameplay, so it isn't the number of draws. Stencil transfers now skip the passes of unused bits, and the statistics have the GPU time of each stage. Not measured in the game yet |
 
 ## Unsupported
 
@@ -49,7 +49,7 @@ Fermi has feature level 11_0 and shader model 5.0, and the backend uses nothing 
 1. **512 MB buffer.** Guest memory is mirrored in one 512 MB buffer. Direct3D 11 only guarantees the larger of 128 MB and a quarter of video memory, which is 320 MB for this card. The driver does allow it on the tested GTX 570 (Windows 11, driver 388.13). Others may not, and then the backend reports an error at startup.
 2. **Memory.** That buffer is 40% of the 1280 MB. 1× scale is the realistic target. `d3d11_memory_budget_mb` is for trying it on another GPU, but it only limits textures: it doesn't make allocations fail as a full card would.
 3. **Drivers.** The last ones for this card are from 2018, and it isn't supported by Windows 11 drivers.
-4. **Speed.** Stencil transfers take eight passes, and vertex shader export runs as compute.
+4. **Speed.** Stencil transfers take a pass for each used bit, and vertex shader export runs as compute.
 
 ## Measuring
 

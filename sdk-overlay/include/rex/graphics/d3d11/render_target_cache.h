@@ -286,6 +286,9 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
       // swapping of 40-sample columns as opposed to the host render target -
       // this is done only for the color source).
       uint32_t host_depth_source_is_copy : 1;
+      // For the stencil bit modes, collect the bits that are used in the whole area to the
+      // UAV u0 instead of discarding the samples without the needed bit.
+      uint32_t stencil_scan : 1;
 
       // Last bits because this affects the resource bindings - after sorting,
       // only change them as few times as possible. Depth buffers have an additional
@@ -527,6 +530,12 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
   Microsoft::WRL::ComPtr<ID3D11Buffer> constants_small_[3];
   // Immutable, for each of the passes of stencil transfers.
   Microsoft::WRL::ComPtr<ID3D11Buffer> stencil_bit_constants_[8];
+  // For skipping the passes of the stencil bits that aren't used. Written by the scan of the
+  // source, then checked by the vertex shader of the passes. Null if disabled.
+  Microsoft::WRL::ComPtr<ID3D11Buffer> stencil_scan_buffer_;
+  Microsoft::WRL::ComPtr<ID3D11UnorderedAccessView> stencil_scan_uav_;
+  Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> stencil_scan_srv_;
+  Microsoft::WRL::ComPtr<ID3D11VertexShader> stencil_scan_vs_;
   Microsoft::WRL::ComPtr<ID3D11Buffer> constants_large_;
 
   // Rectangle drawing.

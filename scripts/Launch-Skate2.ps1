@@ -57,6 +57,16 @@ try {
         }
     }
 
+    if ($Backend -eq 'd3d11') {
+        # The test package extracted to the game folder does nothing until it's installed.
+        $newRuntime = Join-Path $launchRoot 'runtime\rexgpu-xenos.dll'
+        $usedRuntime = Join-Path (Split-Path -Parent $executable) 'rexgpu-xenos.dll'
+        if ((Test-Path -LiteralPath $newRuntime -PathType Leaf) -and (Test-Path -LiteralPath $usedRuntime -PathType Leaf) -and
+            (Get-FileHash -LiteralPath $newRuntime -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $usedRuntime -Algorithm SHA256).Hash) {
+            throw 'Another Direct3D 11 build was extracted to this folder, but it is not installed. Run Install.cmd and select this folder, then launch again.'
+        }
+    }
+
     $appRoot = $launchRoot
     if ($executable -eq $candidates[2]) { $appRoot = Join-Path $launchRoot 'skate2' }
     $gameCandidates = @(
