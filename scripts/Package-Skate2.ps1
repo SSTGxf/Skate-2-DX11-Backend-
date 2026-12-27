@@ -95,7 +95,7 @@ if (Test-Path -LiteralPath $Destination) { throw "Destination already exists; ch
 # local VC redist directory; never silently copy files from System32 or PATH.
 $windowsDlls = @{}
 @('advapi32.dll','avrt.dll','bcrypt.dll','cfgmgr32.dll','combase.dll','comctl32.dll',
-  'comdlg32.dll','crypt32.dll','d3d12.dll','d3dcompiler_47.dll','dbghelp.dll','dinput8.dll',
+  'comdlg32.dll','crypt32.dll','d3d11.dll','d3d12.dll','d3dcompiler_47.dll','dbghelp.dll','dinput8.dll',
   'dwmapi.dll','dxgi.dll','gdi32.dll','hid.dll','imm32.dll','iphlpapi.dll','kernel32.dll',
   'msacm32.dll','msimg32.dll','netapi32.dll','normaliz.dll','ntdll.dll','ole32.dll',
   'oleaut32.dll','powrprof.dll','propsys.dll','psapi.dll','rpcrt4.dll','secur32.dll',
@@ -192,6 +192,10 @@ $supportFiles = @(
     [pscustomobject]@{ source = Join-Path $workspace 'Launch Skate 2 - 2x Quality.cmd'; relative = 'Launch Skate 2 - 2x Quality.cmd' },
     [pscustomobject]@{ source = Join-Path $workspace 'Launch Skate 2 - 1x Performance.cmd'; relative = 'Launch Skate 2 - 1x Performance.cmd' },
     [pscustomobject]@{ source = Join-Path $workspace 'Launch Skate 2 - 4x Quality.cmd'; relative = 'Launch Skate 2 - 4x Quality.cmd' },
+    [pscustomobject]@{ source = Join-Path $workspace 'Launch Skate 2 - DX11.cmd'; relative = 'Launch Skate 2 - DX11.cmd' },
+    [pscustomobject]@{ source = Join-Path $workspace 'Launch Skate 2 - DX11 Performance.cmd'; relative = 'Launch Skate 2 - DX11 Performance.cmd' },
+    [pscustomobject]@{ source = Join-Path $workspace 'Launch Skate 2 - DX12.cmd'; relative = 'Launch Skate 2 - DX12.cmd' },
+    [pscustomobject]@{ source = Join-Path $workspace 'Launch Skate 2 - DX11 Diagnostics.cmd'; relative = 'Launch Skate 2 - DX11 Diagnostics.cmd' },
     [pscustomobject]@{ source = Join-Path $PSScriptRoot 'Launch-Skate2.ps1'; relative = 'scripts\Launch-Skate2.ps1' },
     [pscustomobject]@{ source = Join-Path $PSScriptRoot 'Check-Skate2Runtime.ps1'; relative = 'scripts\Check-Skate2Runtime.ps1' },
     [pscustomobject]@{ source = Join-Path $PSScriptRoot 'Import-Skate2Data.ps1'; relative = 'scripts\Import-Skate2Data.ps1' },
