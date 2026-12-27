@@ -307,6 +307,17 @@ bool D3D11RenderTargetCache::Initialize() {
   }
   constants_desc.ByteWidth = kLargeConstantsSize;
   constants_created &= SUCCEEDED(device->CreateBuffer(&constants_desc, nullptr, &constants_large_));
+  for (uint32_t i = 0; i < 8; ++i) {
+    const uint32_t stencil_bit[4] = {UINT32_C(1) << i};
+    D3D11_BUFFER_DESC stencil_bit_desc = {};
+    stencil_bit_desc.ByteWidth = sizeof(stencil_bit);
+    stencil_bit_desc.Usage = D3D11_USAGE_IMMUTABLE;
+    stencil_bit_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    D3D11_SUBRESOURCE_DATA stencil_bit_data = {};
+    stencil_bit_data.pSysMem = stencil_bit;
+    constants_created &= SUCCEEDED(
+        device->CreateBuffer(&stencil_bit_desc, &stencil_bit_data, &stencil_bit_constants_[i]));
+  }
   if (!constants_created) {
     REXGPU_ERROR("D3D11RenderTargetCache: Failed to create the constant buffers");
     Shutdown();
@@ -391,6 +402,9 @@ void D3D11RenderTargetCache::Shutdown(bool from_destructor) {
   rectangle_vs_.Reset();
   constants_large_.Reset();
   for (auto& buffer : constants_small_) {
+    buffer.Reset();
+  }
+  for (auto& buffer : stencil_bit_constants_) {
     buffer.Reset();
   }
   for (auto& shader : host_depth_store_shaders_) {
@@ -1023,6 +1037,8 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
   if (!any_transfers && !resolve_clear_needed) {
     return;
   }
+  GpuTelemetry::ScopedNanosecondTimer timer(command_processor_.telemetry(),
+                                            GpuTelemetry::kTransferNanoseconds);
 
   ID3D11DeviceContext* context = command_processor_.GetContext();
 
@@ -1241,11 +1257,9 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
         context->PSSetShader(shader, nullptr, 0);
         if (bindings & kTransferBindingStencilMaskConstantBit) {
           for (uint32_t j = 0; j < 8; ++j) {
-            uint32_t stencil_bit = UINT32_C(1) << j;
-            if (!UploadConstants(constants_small_[kTransferCBVRegisterStencilMask].Get(),
-                                 &stencil_bit, sizeof(stencil_bit))) {
-              break;
-            }
+            ID3D11Buffer* stencil_bit_constants = stencil_bit_constants_[j].Get();
+            context->PSSetConstantBuffers(kTransferCBVRegisterStencilMask, 1,
+                                          &stencil_bit_constants);
             context->OMSetDepthStencilState(stencil_bit_states_[j].Get(), UINT8_MAX);
             context->Draw(vertex_count, first_vertex);
             ++statistics_.transfer_draws;

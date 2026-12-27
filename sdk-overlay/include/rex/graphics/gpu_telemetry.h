@@ -41,6 +41,9 @@ namespace rex::graphics {
   /* bus traffic. */                                                              \
   X(kUploadBytes, "upload_bytes")                                                 \
   X(kConstantBytes, "constant_bytes")                                             \
+  X(kConstantUploads, "constant_uploads")                                         \
+  X(kConstantUploadsSkipped, "constant_uploads_skipped")                          \
+  X(kResourceBindingChanges, "resource_binding_changes")                          \
   X(kIndexBytes, "index_bytes")                                                   \
   /* GPU to CPU, also requested, not measured. */                                 \
   X(kReadbackBytes, "readback_bytes")                                             \
@@ -55,6 +58,14 @@ namespace rex::graphics {
   X(kOcclusionWaitMicroseconds, "occlusion_wait_us")                              \
   X(kFrameQueueWaits, "frame_queue_waits")                                        \
   X(kFrameQueueWaitMicroseconds, "frame_queue_wait_us")                           \
+  /* Where the time of the GPU commands thread goes. The waiting for the guest */  \
+  /* is for its commands, or for what it or the display does, in WAIT_REG_MEM. */ \
+  /* The draws include the transfers, but not the resolves. */                    \
+  X(kGuestWaitNanoseconds, "guest_wait_ns")                                       \
+  X(kDrawNanoseconds, "draw_cpu_ns")                                              \
+  X(kTransferNanoseconds, "rt_transfer_cpu_ns")                                   \
+  X(kResolveNanoseconds, "resolve_cpu_ns")                                        \
+  X(kSwapNanoseconds, "swap_cpu_ns")                                              \
   X(kFailedDraws, "failed_draws")
 
 // The last known value.
@@ -127,6 +138,33 @@ class GpuTelemetry {
    private:
     GpuTelemetry& telemetry_;
     Counter microseconds_;
+    std::chrono::steady_clock::time_point start_;
+  };
+
+  // For what's done thousands of times in a frame: doesn't lose the fractions of a
+  // microsecond, and does nothing if not recording.
+  class ScopedNanosecondTimer {
+   public:
+    ScopedNanosecondTimer(GpuTelemetry& telemetry, Counter nanoseconds)
+        : telemetry_(telemetry.IsRecording() ? &telemetry : nullptr), nanoseconds_(nanoseconds) {
+      if (telemetry_) {
+        start_ = std::chrono::steady_clock::now();
+      }
+    }
+    ScopedNanosecondTimer(const ScopedNanosecondTimer&) = delete;
+    ScopedNanosecondTimer& operator=(const ScopedNanosecondTimer&) = delete;
+    ~ScopedNanosecondTimer() {
+      if (telemetry_) {
+        telemetry_->Add(nanoseconds_,
+                        uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                     std::chrono::steady_clock::now() - start_)
+                                     .count()));
+      }
+    }
+
+   private:
+    GpuTelemetry* telemetry_;
+    Counter nanoseconds_;
     std::chrono::steady_clock::time_point start_;
   };
 

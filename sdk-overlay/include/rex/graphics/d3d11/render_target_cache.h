@@ -525,6 +525,8 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
 
   // 16-byte and 48-byte dynamic constant buffers.
   Microsoft::WRL::ComPtr<ID3D11Buffer> constants_small_[3];
+  // Immutable, for each of the passes of stencil transfers.
+  Microsoft::WRL::ComPtr<ID3D11Buffer> stencil_bit_constants_[8];
   Microsoft::WRL::ComPtr<ID3D11Buffer> constants_large_;
 
   // Rectangle drawing.

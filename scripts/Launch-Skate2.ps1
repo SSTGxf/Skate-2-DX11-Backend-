@@ -88,7 +88,10 @@ try {
     )
     if ($Backend) { $arguments += "--gpu_backend=$Backend" }
     if ($Backend -eq 'd3d11') {
-        $arguments += '--d3d11_present_idleclean_sync=' + ([bool]$PresentIdleCleanSync).ToString().ToLowerInvariant()
+        # Unlike Direct3D 12, off unless requested: Direct3D 11 itself orders the uploads and the
+        # rendering, so this only made the CPU and the GPU wait for each other on every frame.
+        $idleCleanSync = $PSBoundParameters.ContainsKey('PresentIdleCleanSync') -and [bool]$PresentIdleCleanSync
+        $arguments += '--d3d11_present_idleclean_sync=' + $idleCleanSync.ToString().ToLowerInvariant()
         if ($PSBoundParameters.ContainsKey('Adapter')) { $arguments += "--d3d11_adapter=$Adapter" }
         if ($FeatureLevel) { $arguments += "--d3d11_feature_level=$FeatureLevel" }
         if ($PSBoundParameters.ContainsKey('MemoryBudgetMB')) { $arguments += "--d3d11_memory_budget_mb=$MemoryBudgetMB" }

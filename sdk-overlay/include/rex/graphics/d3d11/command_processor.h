@@ -12,9 +12,11 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -134,8 +136,13 @@ class D3D11CommandProcessor : public CommandProcessor {
                  IndexBufferInfo* index_buffer_info, bool major_mode_explicit) override;
   bool IssueCopy() override;
 
+  void PrepareForWait() override;
+  void ReturnFromWait() override;
+
  private:
   static constexpr uint32_t kQueueFrames = 3;
+  static constexpr uint32_t kMaxFramesInFlight = 2;
+  static_assert(kMaxFramesInFlight <= kQueueFrames);
 
   // Constant buffer slots of guest shaders (the DXBC translator's CbufferRegister
   // order: b0 system, b1 float constants, b2 bool and loop, b3 fetch).
@@ -218,7 +225,6 @@ class D3D11CommandProcessor : public CommandProcessor {
   void EvictOldReadbackBuffers();
 
   void UpdateMemoryStatistics();
-  bool UploadConstantBuffer(uint32_t index, const void* data, uint32_t size);
 
   bool InitializeOcclusionQueries();
   bool BeginGuestOcclusionQuery(uint32_t sample_count_address);
@@ -234,6 +240,8 @@ class D3D11CommandProcessor : public CommandProcessor {
 
   bool cache_clear_requested_ = false;
   bool present_idle_clean_sync_enabled_ = false;
+  // For telemetry.
+  std::optional<std::chrono::steady_clock::time_point> guest_wait_start_;
 
   GpuTelemetry telemetry_;
   D3D11RenderTargetCache::Statistics telemetry_render_target_statistics_;
@@ -296,7 +304,12 @@ class D3D11CommandProcessor : public CommandProcessor {
     Microsoft::WRL::ComPtr<ID3D11Buffer> buffer;
     uint32_t size = 0;
     bool up_to_date = false;
+    // What was uploaded last. The guest writes the same constants again very often,
+    // and mapping a buffer costs much more than the comparison.
+    std::vector<uint8_t> uploaded;
+    uint32_t uploaded_size = 0;
   };
+  bool UploadConstantBuffer(ConstantBuffer& cbuffer, const void* data, uint32_t size);
   ConstantBuffer cbuffer_system_;
   ConstantBuffer cbuffer_float_vertex_;
   ConstantBuffer cbuffer_float_pixel_;
@@ -306,15 +319,22 @@ class D3D11CommandProcessor : public CommandProcessor {
   ConstantBuffer cbuffer_compute_;
   std::vector<uint8_t> cbuffer_staging_;
 
-  // Texture and sampler bindings of the last guest draw, per stage. SRVs are
-  // set on every draw (the runtime unbinds SRVs of resources bound for
-  // writing, so a shadow could go stale); slots past the current count are
-  // cleared once.
+  // Texture and sampler bindings of the last guest draw, per stage, to only set what
+  // has changed. Only valid along with guest_draw_state_valid_: the runtime unbinds
+  // the SRVs of resources being bound for writing, but everything that writes to
+  // resources that guest draws read invalidates the state. A bound SRV is referenced
+  // by the context, so another one can't be created at the same address.
+  struct StageBindings {
+    uint32_t srv_count = 0;
+    uint32_t sampler_count = 0;
+    std::array<ID3D11ShaderResourceView*, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT> srvs = {};
+    std::array<ID3D11SamplerState*, D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT> samplers = {};
+  };
   std::vector<ID3D11ShaderResourceView*> srvs_scratch_;
   std::vector<ID3D11SamplerState*> samplers_scratch_;
-  uint32_t bound_srv_count_vertex_ = 0;
-  uint32_t bound_srv_count_pixel_ = 0;
-  uint32_t bound_srv_count_domain_ = 0;
+  StageBindings bindings_vertex_;
+  StageBindings bindings_domain_;
+  StageBindings bindings_pixel_;
 
   // Occlusion queries: the guest has one active at a time; its result is
   // read back (waiting for the GPU) at the guest's end event, like on

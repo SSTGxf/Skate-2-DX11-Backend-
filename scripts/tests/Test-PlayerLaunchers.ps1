@@ -88,7 +88,7 @@ function Invoke-FixtureChild([string]$Executable, [string]$Arguments, [string]$R
 
 $stub = @'
 [CmdletBinding()]
-param([string]$FrameRate, [int]$RenderScale, [string]$GraphicsTest, [string]$Backend, [switch]$DebugLayer, [switch]$Diagnostics, [switch]$Telemetry)
+param([string]$FrameRate, [int]$RenderScale, [string]$GraphicsTest, [string]$Backend, [string]$FeatureLevel, [switch]$DebugLayer, [switch]$Diagnostics, [switch]$Telemetry)
 $ErrorActionPreference = 'Stop'
 $received = @{}
 foreach ($name in $PSBoundParameters.Keys) { $received[$name] = if ($PSBoundParameters[$name] -is [switch]) { [string][bool]$PSBoundParameters[$name] } else { $PSBoundParameters[$name] } }
@@ -145,10 +145,10 @@ $wrappers = @(
     @{ Name='Launch Skate 2 - 2x Quality.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ FrameRate='unlimited'; RenderScale=2 } },
     @{ Name='Launch Skate 2 - 4x Quality.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ FrameRate='unlimited'; RenderScale=4 } },
     @{ Name='Launch Skate 2 - 60 FPS.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ FrameRate='60'; GraphicsTest='synchronous-shaders' } },
-    @{ Name='Launch Skate 2 - DX11.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=2 } },
-    @{ Name='Launch Skate 2 - DX11 Performance.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=1 } },
+    @{ Name='Launch Skate 2 - DX11.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=2; FeatureLevel='max'; Telemetry='True' } },
+    @{ Name='Launch Skate 2 - DX11 Performance.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=1; FeatureLevel='max'; Telemetry='True' } },
     @{ Name='Launch Skate 2 - DX12.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d12'; FrameRate='unlimited'; RenderScale=2 } },
-    @{ Name='Launch Skate 2 - DX11 Diagnostics.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='60'; RenderScale=1; DebugLayer='True'; Diagnostics='True'; Telemetry='True' } }
+    @{ Name='Launch Skate 2 - DX11 Diagnostics.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=1; DebugLayer='True'; Diagnostics='True'; Telemetry='True' } }
 )
 $caseNumber = 0
 foreach ($wrapper in $wrappers) {

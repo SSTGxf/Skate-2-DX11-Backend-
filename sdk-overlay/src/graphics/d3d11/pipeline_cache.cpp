@@ -185,8 +185,11 @@ void D3D11PipelineCache::InitializeShaderStorage(const std::filesystem::path& ca
   add_to_key(uint32_t(provider.GetFeatureLevel()), 16);
   add_to_key(uint32_t(provider.GetAdapterVendorID()), 16);
 
+  // A file for each configuration, not to lose everything when, for instance,
+  // changing the resolution scale and back.
   std::filesystem::path path =
-      cache_root / "shaders" / "d3d11" / fmt::format("{:08X}.rxd11", title_id);
+      cache_root / "shaders" / "d3d11" /
+      fmt::format("{:08X}-{:011X}.rxd11", title_id, configuration_key);
   std::vector<ShaderStorage::Shader> stored_shaders;
   ShaderStorage::OpenResult result = shader_storage_.Open(
       path, DxbcShaderTranslator::Modification::kVersion, configuration_key, stored_shaders);

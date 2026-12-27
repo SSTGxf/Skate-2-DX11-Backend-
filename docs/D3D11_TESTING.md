@@ -18,7 +18,16 @@
 
 Results of the current version are in the [Actions](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions) of this repository, where the test package is also built.
 
-No result here is from a physical GPU or from the game.
+### Radeon RX 5700 XT
+
+Windows 11, driver 32.0.21045.35002, 27 December 2026.
+
+| Test | Result |
+| --- | --- |
+| GPU self test (an earlier version of the backend) | All required tests pass. The debug layer wasn't installed |
+| The game, 1×, 60 FPS mode, feature level 11_0, 100 seconds including menus and loading | 35.1 FPS on average, 8.7 FPS 1% lows, about 30 FPS in gameplay. No failed draws |
+
+That is one session, not a benchmark, and it's below the target. The current version hasn't been measured on it yet. There is no comparable Direct3D 12 result.
 
 ## What the synthetic tests do
 

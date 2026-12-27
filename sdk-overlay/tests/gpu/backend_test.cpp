@@ -68,6 +68,7 @@
 // After windows.h.
 #include <d3d11.h>
 #include <dbghelp.h>
+#include <tlhelp32.h>
 #include <dxgi1_3.h>
 #include <wrl/client.h>
 #endif
@@ -80,6 +81,10 @@ REXCVAR_DEFINE_STRING(test_compare, "", "Test", "Two directories to compare");
 REXCVAR_DEFINE_INT32(test_window, 0, "Test", "Present this many frames to a window instead");
 REXCVAR_DEFINE_BOOL(test_overlay, false, "Test",
                     "With test_window, draw like overlays hooking IDXGISwapChain::Present do");
+REXCVAR_DEFINE_INT32(test_draw_benchmark, 0, "Test",
+                     "Measure the CPU time of submitting this many frames of 5000 draws instead");
+REXCVAR_DEFINE_BOOL(test_draw_benchmark_profile, false, "Test",
+                    "Sample what the GPU commands thread executes during the benchmark");
 REXCVAR_DEFINE_STRING(test_shader_storage, "", "Test", "Directory for the persistent shader storage");
 REXCVAR_DEFINE_STRING(test_filter, "", "Test", "Only run the scenes containing this in the name");
 
@@ -451,8 +456,19 @@ class Gpu {
     Resolve(0, 0, 0, width, height, ColorFormat::k_8_8_8_8, options);
   }
 
-  // Executes everything recorded and waits for the fence.
-  bool Submit() {
+  // Several registers of the same kind, the way the guest's Direct3D writes them:
+  // 0 is for the float constants, 1 for the fetch constants.
+  void SetConstantRange(uint32_t kind, uint32_t first_dword, const std::vector<uint32_t>& values) {
+    std::vector<uint32_t> data = {(kind << 16) | first_dword};
+    data.insert(data.end(), values.begin(), values.end());
+    Packet3(xenos::PM4_SET_CONSTANT, data);
+  }
+
+  std::vector<uint32_t> TakeCommands() { return std::move(commands_); }
+  void SetCommands(const std::vector<uint32_t>& commands) { commands_ = commands; }
+
+  // Executes everything recorded and waits for the fence. Returns the milliseconds taken.
+  double Submit() {
     ++fence_value_;
     Packet3(xenos::PM4_EVENT_WRITE_SHD,
             {0, Physical(fence_) | uint32_t(Endian::k8in32), fence_value_});
@@ -472,8 +488,8 @@ class Gpu {
     }
     // CP_RB_WPTR.
     std::atomic_thread_fence(std::memory_order_seq_cst);
-    WriteGpuRegister(0x01C5, write_pointer_);
     auto start = std::chrono::steady_clock::now();
+    WriteGpuRegister(0x01C5, write_pointer_);
     while (memory::load_and_swap<uint32_t>(memory().TranslatePhysical(Physical(fence_))) !=
            fence_value_) {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -483,7 +499,8 @@ class Gpu {
         std::_Exit(3);
       }
     }
-    return true;
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+        .count();
   }
   void WriteGpuRegister(uint32_t index, uint32_t value) {
     // Mapped by the graphics system.
@@ -1408,6 +1425,180 @@ Outputs SceneManyDraws(Gpu& gpu) {
   return {color};
 }
 
+#if REX_PLATFORM_WIN32
+// Measures the CPU time of the GPU commands thread, and optionally samples its
+// instruction pointer, printing the module and the offset, to be resolved with symbols.
+class ThreadSampler {
+ public:
+  ~ThreadSampler() {
+    if (thread_) {
+      CloseHandle(thread_);
+    }
+  }
+  bool Find() {
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    THREADENTRY32 entry = {};
+    entry.dwSize = sizeof(entry);
+    for (BOOL more = Thread32First(snapshot, &entry); more && !thread_;
+         more = Thread32Next(snapshot, &entry)) {
+      if (entry.th32OwnerProcessID != GetCurrentProcessId()) {
+        continue;
+      }
+      HANDLE thread =
+          OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE,
+                     entry.th32ThreadID);
+      PWSTR description = nullptr;
+      if (thread && SUCCEEDED(GetThreadDescription(thread, &description)) && description) {
+        if (std::wstring_view(description).starts_with(L"GPU Commands")) {
+          std::swap(thread, thread_);
+        }
+        LocalFree(description);
+      }
+      if (thread) {
+        CloseHandle(thread);
+      }
+    }
+    CloseHandle(snapshot);
+    return thread_ != nullptr;
+  }
+  double GetCpuMilliseconds() const { return thread_ ? GetCpuTime(thread_) / 10000.0 : 0.0; }
+  void Start() {
+    running_ = true;
+    sampler_ = std::thread([this]() {
+      while (running_) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        CONTEXT context = {};
+        context.ContextFlags = CONTEXT_CONTROL;
+        if (SuspendThread(thread_) == DWORD(-1)) {
+          break;
+        }
+        if (GetThreadContext(thread_, &context)) {
+          addresses_.push_back(uintptr_t(context.Rip));
+        }
+        ResumeThread(thread_);
+      }
+    });
+  }
+  void Stop() {
+    if (!sampler_.joinable()) {
+      return;
+    }
+    running_ = false;
+    sampler_.join();
+    for (uintptr_t address : addresses_) {
+      HMODULE module = nullptr;
+      char path[MAX_PATH] = "?";
+      if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                 GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                             reinterpret_cast<const char*>(address), &module)) {
+        GetModuleFileNameA(module, path, MAX_PATH);
+      }
+      const char* name = std::strrchr(path, '\\');
+      std::printf("SAMPLE %s %llX\n", name ? name + 1 : path,
+                  static_cast<unsigned long long>(address - uintptr_t(module)));
+    }
+  }
+
+ private:
+  static uint64_t GetCpuTime(HANDLE thread) {
+    FILETIME creation, exit, kernel, user;
+    if (!GetThreadTimes(thread, &creation, &exit, &kernel, &user)) {
+      return 0;
+    }
+    return ((uint64_t(user.dwHighDateTime) + kernel.dwHighDateTime) << 32) +
+           user.dwLowDateTime + kernel.dwLowDateTime;
+  }
+
+  HANDLE thread_ = nullptr;
+  std::atomic<bool> running_{false};
+  std::thread sampler_;
+  std::vector<uintptr_t> addresses_;
+};
+#endif
+
+// How long the backend and the driver take on the CPU to submit a frame with as many
+// draws as the game has in a level. Little is drawn, so it's not about the GPU. The time
+// is until the guest's fence after the draws, which doesn't wait for the host GPU.
+int DrawBenchmark(Gpu& gpu, uint32_t frame_count) {
+  constexpr uint32_t kDraws = 5000, kBuffers = 64, kTextures = 16;
+  std::vector<uint32_t> buffers, textures;
+  for (uint32_t i = 0; i < kBuffers; ++i) {
+    float x = float(i % 8) / 4.0f - 1.0f, y = 1.0f - float(i / 8) / 4.0f;
+    buffers.push_back(gpu.AllocateVertices(
+        SolidRectangle(x, y, x + 0.0625f, y - 0.0625f, 0.5f, {0.5f, 0.5f, 0.5f, 1.0f})));
+  }
+  for (uint32_t i = 0; i < kTextures; ++i) {
+    textures.push_back(gpu.Allocate(64 * 64 * 4));
+    gpu.Write32(textures.back(), i);
+  }
+  // Uses many float constants, like the shaders of the game.
+  XenosAssembler vertex_shader;
+  vertex_shader.VertexFetch(1, 0, 0, VertexFormat::k_32_32_32_32_FLOAT, 8, 0);
+  vertex_shader.VertexFetch(2, 0, 0, VertexFormat::k_32_32_32_32_FLOAT, 8, 4);
+  vertex_shader.Alloc(ucode::AllocType::kVsPosition, 1);
+  vertex_shader.MovExport(XenosAssembler::Export::kVSPosition, R(1));
+  vertex_shader.Alloc(ucode::AllocType::kVsInterpolators, 1);
+  vertex_shader.MovExport(XenosAssembler::Export::kVSInterpolator0, R(2));
+  BeginScene(gpu);
+  gpu.SetShader(xenos::ShaderType::kVertex, vertex_shader.Assemble());
+  gpu.SetShader(xenos::ShaderType::kPixel, TexturePixelShader(1));
+  for (uint32_t i = 0; i < kDraws; ++i) {
+    if (!(i % 4)) {
+      gpu.SetTextureFetch(1, Gpu::MakeTextureFetch(textures[i / 4 % kTextures], 64, 64,
+                                                   TextureFormat::k_8_8_8_8, true,
+                                                   Endian::k8in32));
+    }
+    if (!(i % 8)) {
+      gpu.SetDepthControl((i & 8) != 0, (i & 8) != 0, xenos::CompareFunction::kLessEqual);
+    }
+    // The transformation of the object.
+    std::vector<uint32_t> constants(16 * 4);
+    for (uint32_t j = 0; j < constants.size(); ++j) {
+      constants[j] = i + j;
+    }
+    gpu.SetConstantRange(0, 0, constants);
+    // Changed for some of the draws only.
+    gpu.SetVertexFetch(0, buffers[i / 2 % kBuffers], 3 * sizeof(Vertex));
+    gpu.Draw(PrimitiveType::kRectangleList, 3);
+  }
+  std::vector<uint32_t> commands = gpu.TakeCommands();
+  std::vector<double> times;
+#if REX_PLATFORM_WIN32
+  ThreadSampler sampler;
+  double cpu_start = 0.0;
+  if (!sampler.Find()) {
+    std::printf("The GPU commands thread is not found\n");
+    return 1;
+  }
+#endif
+  constexpr uint32_t kWarmUp = 5;
+  for (uint32_t i = 0; i < kWarmUp + frame_count; ++i) {
+#if REX_PLATFORM_WIN32
+    if (i == kWarmUp) {
+      if (REXCVAR_GET(test_draw_benchmark_profile)) {
+        sampler.Start();
+      }
+      cpu_start = sampler.GetCpuMilliseconds();
+    }
+#endif
+    gpu.SetCommands(commands);
+    double milliseconds = gpu.Submit();
+    if (i >= kWarmUp) {
+      times.push_back(milliseconds);
+    }
+  }
+#if REX_PLATFORM_WIN32
+  double cpu_time = (sampler.GetCpuMilliseconds() - cpu_start) / frame_count;
+  std::printf("GPU commands thread: %.2f ms of CPU time per frame (%.2f us per draw)\n", cpu_time,
+              cpu_time * 1000.0 / kDraws);
+  sampler.Stop();
+#endif
+  std::sort(times.begin(), times.end());
+  std::printf("%u draws: median %.2f ms, fastest %.2f ms (%.2f us per draw)\n", kDraws,
+              times[times.size() / 2], times.front(), times[times.size() / 2] * 1000.0 / kDraws);
+  return 0;
+}
+
 struct Scene {
   const char* name;
   std::function<Outputs(Gpu&)> function;
@@ -1920,6 +2111,11 @@ int Main(int argc, char** argv) {
   }
   if (!REXCVAR_GET(test_shader_storage).empty()) {
     gpu.graphics().InitializeShaderStorage(REXCVAR_GET(test_shader_storage), 0x54455354, true);
+  }
+  if (REXCVAR_GET(test_draw_benchmark)) {
+    int result = DrawBenchmark(gpu, uint32_t(REXCVAR_GET(test_draw_benchmark)));
+    gpu.Shutdown();
+    return result;
   }
   int scene_count = 0, failed_scene_count = 0;
   for (const Scene& scene : kScenes) {

@@ -17,7 +17,9 @@ For the port in general, see [known issues](KNOWN_ISSUES.md).
 | Problem | State |
 | --- | --- |
 | Corrupted picture with an overlay running: beams, missing objects | Fixed and covered by a test. Not confirmed in the game yet |
-| 2 to 3 FPS | The presentation blocked the rendering. Changed, not confirmed in the game yet |
+| 2 to 3 FPS | Fixed: the presentation blocked the rendering. The next version averaged 35 FPS over a session on the same PC |
+| About 30 FPS in gameplay (1×, 60 FPS mode) | Being worked on. Gameplay has about 5,000 draws per frame, and the frames took more than 16.7 ms, which the 60 FPS mode rounds down to 30. Redundant state changes and a wait between the CPU and the GPU were removed after that. Not measured in the game yet |
+| Pauses of up to 0.7 s when loading or entering a new area | Partly explained: the shader cache was cleared on every change of resolution scale, which is fixed. The rest isn't known yet |
 
 ## Unsupported
 

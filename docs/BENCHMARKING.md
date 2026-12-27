@@ -66,3 +66,18 @@ PCIe Gen2 is set in the BIOS, for the slot. Check `PcieLinksDuringRun` in the re
 | Per wait | 7.21 ms | 4.36 ms |
 
 These are from startup, and more than one setting differs between them. They don't show an improvement, or that these waits limit the frame rate. Run 002 also created 114 pipelines in 18.5 s, which is a startup cost.
+
+## Finding what limits the frame rate
+
+The statistics of Direct3D 11 also tell where the time of the thread that processes the game's GPU commands goes. Per frame, in nanoseconds:
+
+| Column | Time |
+| --- | --- |
+| `guest_wait_ns` | Waiting for the game: its commands, or its own synchronization |
+| `draw_cpu_ns` | Processing draws, including the Direct3D driver and `rt_transfer_cpu_ns` |
+| `resolve_cpu_ns`, `swap_cpu_ns` | Resolves, and the end of the frame |
+| `frame_queue_wait_us` (microseconds) | Waiting for the GPU |
+
+A high `draw_cpu_ns` means that the CPU or the driver is the limit, and a high `frame_queue_wait_us` the GPU. Use the unlimited mode for this: the 60 FPS mode rounds slow frames down to 30 FPS.
+
+`gpu_backend_test.exe --test_backend=d3d11 --test_draw_benchmark=200` measures the CPU cost of draws without the game.

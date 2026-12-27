@@ -3,8 +3,8 @@ Skate 2 PC - Direct3D 11 test runtime
 This updates an existing Skate 2 PC v0.1.1 folder. It has no game files, and it doesn't
 replace skate2.exe, your saves or your settings.
 
-It has NOT been tested in the game or on a real graphics card yet. That's what this
-package is for.
+It has run the game on a Radeon RX 5700 XT, but it is NOT finished: gameplay is still below
+60 FPS, and most of the game hasn't been checked. That's what this package is for.
 
 1. Run "GPU Self Test.cmd". It draws test images with Direct3D 11 and 12 on your GPU and
    compares them. It needs no game, and takes a few minutes. The results are saved in
@@ -14,7 +14,8 @@ package is for.
      Launch Skate 2 - DX11.cmd               2x rendering, unlimited FPS
      Launch Skate 2 - DX11 Performance.cmd   1x rendering, unlimited FPS
      Launch Skate 2 - DX12.cmd               the same as DX11.cmd, with Direct3D 12
-     Launch Skate 2 - DX11 Diagnostics.cmd   1x, 60 FPS, logs and statistics (slower)
+     Launch Skate 2 - DX11 Diagnostics.cmd   1x, unlimited FPS, detailed logs (slower)
+   The DX11 ones save statistics in logs\performance.
 4. "Restore Original Runtime.cmd" puts the original files back.
 
 Direct3D 12 is never started when Direct3D 11 fails. The launcher shows an error instead.

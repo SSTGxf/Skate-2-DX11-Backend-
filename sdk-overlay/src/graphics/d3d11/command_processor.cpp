@@ -144,11 +144,11 @@ void D3D11CommandProcessor::InvalidateGpuMemory() {
 }
 
 void D3D11CommandProcessor::InvalidateAllConstantBuffers() {
-  cbuffer_system_.up_to_date = false;
-  cbuffer_float_vertex_.up_to_date = false;
-  cbuffer_float_pixel_.up_to_date = false;
-  cbuffer_bool_loop_.up_to_date = false;
-  cbuffer_fetch_.up_to_date = false;
+  for (ConstantBuffer* cbuffer : {&cbuffer_system_, &cbuffer_float_vertex_, &cbuffer_float_pixel_,
+                                  &cbuffer_bool_loop_, &cbuffer_fetch_}) {
+    cbuffer->up_to_date = false;
+    cbuffer->uploaded_size = 0;
+  }
 }
 
 void D3D11CommandProcessor::InitializeShaderStorage(const std::filesystem::path& cache_root,
@@ -309,12 +309,13 @@ void D3D11CommandProcessor::BeginFrameIfNeeded() {
     return;
   }
   UpdateCompletedFrame();
-  // Keep at most kQueueFrames frames in flight, so per-frame host resources
-  // (the converted index ring) are not overwritten while the GPU reads them.
-  if (frame_current_ > kQueueFrames && frame_completed_ + kQueueFrames < frame_current_) {
+  // Limit the latency. This also has to be less than kQueueFrames, so per-frame host
+  // resources (the converted index ring) are not overwritten while the GPU reads them.
+  if (frame_current_ > kMaxFramesInFlight &&
+      frame_completed_ + kMaxFramesInFlight < frame_current_) {
     telemetry_.Add(GpuTelemetry::kFrameQueueWaits);
     GpuTelemetry::ScopedTimer timer(telemetry_, GpuTelemetry::kFrameQueueWaitMicroseconds);
-    AwaitFrame(frame_current_ - kQueueFrames);
+    AwaitFrame(frame_current_ - kMaxFramesInFlight);
   }
 
   frame_open_ = true;
@@ -728,6 +729,24 @@ void D3D11CommandProcessor::ShutdownContext() {
   CommandProcessor::ShutdownContext();
 }
 
+void D3D11CommandProcessor::PrepareForWait() {
+  CommandProcessor::PrepareForWait();
+  if (telemetry_.IsRecording()) {
+    guest_wait_start_ = std::chrono::steady_clock::now();
+  }
+}
+
+void D3D11CommandProcessor::ReturnFromWait() {
+  if (guest_wait_start_) {
+    telemetry_.Add(GpuTelemetry::kGuestWaitNanoseconds,
+                   uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                std::chrono::steady_clock::now() - *guest_wait_start_)
+                                .count()));
+    guest_wait_start_.reset();
+  }
+  CommandProcessor::ReturnFromWait();
+}
+
 void D3D11CommandProcessor::WriteRegister(uint32_t index, uint32_t value) {
   CommandProcessor::WriteRegister(index, value);
   MaybeSynchronizePresentIdleClean(index, value);
@@ -997,6 +1016,9 @@ void D3D11CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
   }
 
   BeginFrameIfNeeded();
+  // Until the end of the frame, for the statistics to belong to it.
+  std::optional<GpuTelemetry::ScopedNanosecondTimer> swap_timer;
+  swap_timer.emplace(telemetry_, GpuTelemetry::kSwapNanoseconds);
 
   xenos::TextureFormat frontbuffer_format;
   uint32_t frontbuffer_width_unscaled = 0, frontbuffer_height_unscaled = 0;
@@ -1011,6 +1033,7 @@ void D3D11CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
         "IssueSwap: RequestSwapTexture failed - fetch0: {:08X} {:08X} {:08X} {:08X} {:08X} {:08X}",
         fetch.dword_0, fetch.dword_1, fetch.dword_2, fetch.dword_3, fetch.dword_4, fetch.dword_5);
     EndFrame();
+    swap_timer.reset();
     telemetry_.EndFrame();
     return;
   }
@@ -1031,6 +1054,7 @@ void D3D11CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
   }
   if (!guest_output_width || !guest_output_height) {
     EndFrame();
+    swap_timer.reset();
     telemetry_.EndFrame();
     return;
   }
@@ -1289,6 +1313,7 @@ void D3D11CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
   telemetry_.Set(GpuTelemetry::kPresentsRepeated, present_statistics.repeated_guest_output);
   telemetry_.Set(GpuTelemetry::kGuestFramesReplaced, present_statistics.replaced_guest_output);
   telemetry_.Set(GpuTelemetry::kPresentLockedMicroseconds, present_statistics.locked_microseconds);
+  swap_timer.reset();
   telemetry_.EndFrame();
 }
 
@@ -1581,29 +1606,28 @@ void D3D11CommandProcessor::UpdateSystemConstantValues(
   }
 }
 
-bool D3D11CommandProcessor::UploadConstantBuffer(uint32_t index, const void* data, uint32_t size) {
-  ConstantBuffer* cbuffer;
-  switch (index) {
-    case kCbufferSystem:
-      cbuffer = &cbuffer_system_;
-      break;
-    case kCbufferBoolLoop:
-      cbuffer = &cbuffer_bool_loop_;
-      break;
-    case kCbufferFetch:
-      cbuffer = &cbuffer_fetch_;
-      break;
-    default:
-      return false;
+bool D3D11CommandProcessor::UploadConstantBuffer(ConstantBuffer& cbuffer, const void* data,
+                                                 uint32_t size) {
+  // The previous data may be longer, the shader doesn't read the rest.
+  if (cbuffer.uploaded_size >= size && !std::memcmp(cbuffer.uploaded.data(), data, size)) {
+    cbuffer.up_to_date = true;
+    telemetry_.Add(GpuTelemetry::kConstantUploadsSkipped);
+    return true;
   }
   ID3D11DeviceContext* context = GetContext();
   D3D11_MAPPED_SUBRESOURCE mapped;
-  if (FAILED(context->Map(cbuffer->buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+  if (FAILED(context->Map(cbuffer.buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
     return false;
   }
   std::memcpy(mapped.pData, data, size);
-  context->Unmap(cbuffer->buffer.Get(), 0);
-  cbuffer->up_to_date = true;
+  context->Unmap(cbuffer.buffer.Get(), 0);
+  if (cbuffer.uploaded.size() < size) {
+    cbuffer.uploaded.resize(size);
+  }
+  std::memcpy(cbuffer.uploaded.data(), data, size);
+  cbuffer.uploaded_size = size;
+  cbuffer.up_to_date = true;
+  telemetry_.Add(GpuTelemetry::kConstantUploads);
   telemetry_.Add(GpuTelemetry::kConstantBytes, size);
   return true;
 }
@@ -1611,7 +1635,6 @@ bool D3D11CommandProcessor::UploadConstantBuffer(uint32_t index, const void* dat
 bool D3D11CommandProcessor::UpdateConstantBuffers(const D3D11Shader* vertex_shader,
                                                   const D3D11Shader* pixel_shader) {
   const RegisterFile& regs = *register_file_;
-  ID3D11DeviceContext* context = GetContext();
 
   // Float constants: the vertex and pixel shaders have their own packed
   // buffers (the registers the shader uses, in order).
@@ -1642,20 +1665,13 @@ bool D3D11CommandProcessor::UpdateConstantBuffers(const D3D11Shader* vertex_shad
 
   auto upload_float_constants = [&](ConstantBuffer& cbuffer, const uint64_t (&bitmap)[4],
                                     const uint32_t* first) -> bool {
-    D3D11_MAPPED_SUBRESOURCE mapped;
-    if (FAILED(context->Map(cbuffer.buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-      return false;
-    }
-    const uint8_t* end = GatherFloatConstants(static_cast<uint8_t*>(mapped.pData), bitmap, first);
-    telemetry_.Add(GpuTelemetry::kConstantBytes,
-                   uint64_t(end - static_cast<const uint8_t*>(mapped.pData)));
-    context->Unmap(cbuffer.buffer.Get(), 0);
-    cbuffer.up_to_date = true;
-    return true;
+    uint8_t constants[kFloatConstantBufferBytes];
+    const uint8_t* end = GatherFloatConstants(constants, bitmap, first);
+    return UploadConstantBuffer(cbuffer, constants, uint32_t(end - constants));
   };
 
   if (!cbuffer_system_.up_to_date) {
-    if (!UploadConstantBuffer(kCbufferSystem, &system_constants_,
+    if (!UploadConstantBuffer(cbuffer_system_, &system_constants_,
                               uint32_t(sizeof(system_constants_)))) {
       return false;
     }
@@ -1675,12 +1691,12 @@ bool D3D11CommandProcessor::UpdateConstantBuffers(const D3D11Shader* vertex_shad
     }
   }
   if (!cbuffer_bool_loop_.up_to_date &&
-      !UploadConstantBuffer(kCbufferBoolLoop, &regs[XE_GPU_REG_SHADER_CONSTANT_BOOL_000_031],
+      !UploadConstantBuffer(cbuffer_bool_loop_, &regs[XE_GPU_REG_SHADER_CONSTANT_BOOL_000_031],
                             kBoolLoopConstantsBytes)) {
     return false;
   }
   if (!cbuffer_fetch_.up_to_date &&
-      !UploadConstantBuffer(kCbufferFetch, &regs[XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0],
+      !UploadConstantBuffer(cbuffer_fetch_, &regs[XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0],
                             kFetchConstantsBytes)) {
     return false;
   }
@@ -1736,10 +1752,14 @@ bool D3D11CommandProcessor::UpdateBindings(const D3D11Shader* vertex_shader,
   }
 
   // Shader resources: t0 is the shared memory (vertex fetch), the textures
-  // follow in the translator's binding order. Set on every draw.
-  enum class Stage { kVertex, kDomain, kPixel };
-  auto bind_stage_resources = [&](const D3D11Shader* shader, uint32_t& bound_srv_count,
-                                  Stage stage) -> bool {
+  // follow in the translator's binding order.
+  using SetShaderResources = void (STDMETHODCALLTYPE ID3D11DeviceContext::*)(
+      UINT, UINT, ID3D11ShaderResourceView* const*);
+  using SetSamplers =
+      void (STDMETHODCALLTYPE ID3D11DeviceContext::*)(UINT, UINT, ID3D11SamplerState* const*);
+  auto bind_stage_resources = [&](const D3D11Shader* shader, StageBindings& bound,
+                                  SetShaderResources set_shader_resources,
+                                  SetSamplers set_samplers) -> bool {
     if (!GatherShaderResources(shader)) {
       return false;
     }
@@ -1747,39 +1767,50 @@ bool D3D11CommandProcessor::UpdateBindings(const D3D11Shader* vertex_shader,
     // Clear the slots the previous draw used past this one's count. After outside
     // passes, also clear what the render target transfers may bind.
     constexpr uint32_t kOutsidePassSRVCount = 4;
-    uint32_t set_count = std::max(
-        srv_count, guest_draw_state_valid_ ? bound_srv_count
-                                           : std::max(bound_srv_count, kOutsidePassSRVCount));
-    srvs_scratch_.resize(set_count, nullptr);
-    UINT sampler_count = UINT(samplers_scratch_.size());
-    switch (stage) {
-      case Stage::kVertex:
-        context->VSSetShaderResources(0, set_count, srvs_scratch_.data());
-        if (sampler_count) {
-          context->VSSetSamplers(0, sampler_count, samplers_scratch_.data());
-        }
-        break;
-      case Stage::kDomain:
-        context->DSSetShaderResources(0, set_count, srvs_scratch_.data());
-        if (sampler_count) {
-          context->DSSetSamplers(0, sampler_count, samplers_scratch_.data());
-        }
-        break;
-      case Stage::kPixel:
-        context->PSSetShaderResources(0, set_count, srvs_scratch_.data());
-        if (sampler_count) {
-          context->PSSetSamplers(0, sampler_count, samplers_scratch_.data());
-        }
-        break;
+    uint32_t first = 0;
+    uint32_t end = std::max(srv_count, guest_draw_state_valid_
+                                           ? bound.srv_count
+                                           : std::max(bound.srv_count, kOutsidePassSRVCount));
+    srvs_scratch_.resize(end, nullptr);
+    if (guest_draw_state_valid_) {
+      while (first < end && srvs_scratch_[first] == bound.srvs[first]) {
+        ++first;
+      }
+      while (first < end && srvs_scratch_[end - 1] == bound.srvs[end - 1]) {
+        --end;
+      }
     }
-    bound_srv_count = srv_count;
+    if (first < end) {
+      (context->*set_shader_resources)(first, end - first, srvs_scratch_.data() + first);
+      std::copy(srvs_scratch_.begin() + first, srvs_scratch_.begin() + end,
+                bound.srvs.begin() + first);
+      telemetry_.Add(GpuTelemetry::kResourceBindingChanges);
+    }
+    bound.srv_count = srv_count;
+
+    // Samplers not used by the shader stay bound.
+    uint32_t sampler_count = uint32_t(samplers_scratch_.size());
+    if (!guest_draw_state_valid_) {
+      bound.sampler_count = 0;
+    }
+    if (sampler_count > bound.sampler_count ||
+        !std::equal(samplers_scratch_.begin(), samplers_scratch_.end(), bound.samplers.begin())) {
+      (context->*set_samplers)(0, sampler_count, samplers_scratch_.data());
+      std::copy(samplers_scratch_.begin(), samplers_scratch_.end(), bound.samplers.begin());
+      bound.sampler_count = std::max(bound.sampler_count, sampler_count);
+      telemetry_.Add(GpuTelemetry::kResourceBindingChanges);
+    }
     return true;
   };
-  return bind_stage_resources(tessellated ? nullptr : vertex_shader, bound_srv_count_vertex_,
-                              Stage::kVertex) &&
-         (!tessellated ||
-          bind_stage_resources(vertex_shader, bound_srv_count_domain_, Stage::kDomain)) &&
-         bind_stage_resources(pixel_shader, bound_srv_count_pixel_, Stage::kPixel);
+  return bind_stage_resources(tessellated ? nullptr : vertex_shader, bindings_vertex_,
+                              &ID3D11DeviceContext::VSSetShaderResources,
+                              &ID3D11DeviceContext::VSSetSamplers) &&
+         (!tessellated || bind_stage_resources(vertex_shader, bindings_domain_,
+                                               &ID3D11DeviceContext::DSSetShaderResources,
+                                               &ID3D11DeviceContext::DSSetSamplers)) &&
+         bind_stage_resources(pixel_shader, bindings_pixel_,
+                              &ID3D11DeviceContext::PSSetShaderResources,
+                              &ID3D11DeviceContext::PSSetSamplers);
 }
 
 bool D3D11CommandProcessor::IsVertexFetchConstantValid(
@@ -1846,6 +1877,7 @@ bool D3D11CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
   if (edram_mode == xenos::EdramMode::kCopy) {
     return IssueCopy();
   }
+  GpuTelemetry::ScopedNanosecondTimer draw_timer(telemetry_, GpuTelemetry::kDrawNanoseconds);
 
   bool surface_pitch_is_zero = regs.Get<reg::RB_SURFACE_INFO>().surface_pitch == 0;
 
@@ -2124,6 +2156,7 @@ bool D3D11CommandProcessor::IssueCopy() {
   if (device_lost_) {
     return false;
   }
+  GpuTelemetry::ScopedNanosecondTimer timer(telemetry_, GpuTelemetry::kResolveNanoseconds);
   BeginFrameIfNeeded();
   uint32_t written_address = 0, written_length = 0;
   if (!render_target_cache_->Resolve(*memory_, *shared_memory_, *texture_cache_, written_address,

@@ -4,7 +4,7 @@ A community Windows port of the Xbox 360 version of **Skate 2**, built with [ReX
 
 **[Download Skate 2 PC for Windows](https://github.com/christianortel/skate2-recompile-pc/releases/latest)** — a compiled player package. No compiler or development tools are needed to play.
 
-> **This fork adds an experimental Direct3D 11 backend** for older GPUs (feature level 11_0), beside Direct3D 12. It passes synthetic GPU tests on software adapters, but it **hasn't run the game or a physical GPU yet**. See [the backend](docs/D3D11_BACKEND.md), [how to test it](docs/D3D11_TESTING.md) and [its known issues](docs/D3D11_KNOWN_ISSUES.md). The Windows test package is the **Skate2-DX11-Test-Windows-x64** artifact of the latest [GPU runtime](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions/workflows/gpu-runtime.yml) run (needs a GitHub sign-in). For playing, use the original project's release below, which has Direct3D 12 only.
+> **This fork adds an experimental Direct3D 11 backend** for older GPUs (feature level 11_0), beside Direct3D 12. It passes synthetic GPU tests, and has run the game on a Radeon RX 5700 XT, but it's **not finished**: gameplay is still below 60 FPS, and most of the game hasn't been checked. See [the backend](docs/D3D11_BACKEND.md), [how to test it](docs/D3D11_TESTING.md) and [its known issues](docs/D3D11_KNOWN_ISSUES.md). The Windows test package is the **Skate2-DX11-Test-Windows-x64** artifact of the latest [GPU runtime](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions/workflows/gpu-runtime.yml) run (needs a GitHub sign-in). For playing, use the original project's release below, which has Direct3D 12 only.
 
 ## Getting started
 
