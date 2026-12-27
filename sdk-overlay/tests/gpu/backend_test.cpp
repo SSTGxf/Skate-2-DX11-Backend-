@@ -881,6 +881,10 @@ Outputs SceneDepthAliasing(Gpu& gpu, DepthRenderTargetFormat depth_format) {
 
 Outputs SceneMsaa(Gpu& gpu, MsaaSamples msaa) {
   BeginScene(gpu, msaa);
+  // Not zero, so a missing draw can be told from a failed resolve.
+  constexpr uint32_t kClear = 0x00400000;
+  gpu.Clear(kSize, kSize, kClear, 0xFFFFFF00);
+  Output cleared = ResolveColor(gpu);
   auto v = [](float x, float y, const std::array<float, 4>& c) {
     return Vertex{{x, y, 0.5f, 1.0f}, {c[0], c[1], c[2], c[3]}};
   };
@@ -898,8 +902,11 @@ Outputs SceneMsaa(Gpu& gpu, MsaaSamples msaa) {
                SolidRectangle(-0.99f, 0.99f, -0.9f, 0.9f, 0.5f, kBlue));
   Output samples = ResolveColor(gpu, ColorFormat::k_2_10_10_10);
   gpu.Submit();
-  CHECK_SCENE(ReadPixel(gpu, averaged, 110, 110) == kRed8, "%08X",
-              ReadPixel(gpu, averaged, 110, 110));
+  CHECK_SCENE(ReadPixel(gpu, cleared, 110, 110) == kClear, "%08X",
+              ReadPixel(gpu, cleared, 110, 110));
+  CHECK_SCENE(ReadPixel(gpu, averaged, 110, 110) == kRed8, "%08X, samples %08X %08X, as 1x %08X",
+              ReadPixel(gpu, averaged, 110, 110), ReadPixel(gpu, first, 110, 110),
+              ReadPixel(gpu, second, 110, 110), ReadPixel(gpu, samples, 220, 220));
   uint32_t partial = 0;
   for (uint32_t i = 0; i < kSize * kSize; ++i) {
     uint32_t red = ReadPixel(gpu, averaged, i % kSize, i / kSize) & 0xFF;
@@ -908,7 +915,7 @@ Outputs SceneMsaa(Gpu& gpu, MsaaSamples msaa) {
   // One host pixel of every guest pixel is taken, so the smaller are host pixels, the
   // fewer of those taken contain an edge.
   CHECK_SCENE(partial > 50 / g_scale, "%u partially covered", partial);
-  return {averaged, first, second, samples};
+  return {averaged, first, second, samples, cleared};
 }
 
 // A surface at the end of the EDRAM continuing from its beginning.

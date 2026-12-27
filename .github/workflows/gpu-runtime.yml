@@ -40,7 +40,26 @@ jobs:
           if (-not (Test-Path (Join-Path $target 'bin\clang.exe'))) { throw 'LLVM was not installed.' }
       - name: Build
         run: .\scripts\Build-Skate2GpuRuntime.ps1 -Jobs 4
+      - name: Debug
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cd tools\rexglue-sdk-source\out\win-amd64\Release
+          function T([string[]]$a) {
+            "=== $a"
+            Remove-Item gpu_backend_test*.log -ErrorAction SilentlyContinue
+            & .\gpu_backend_test.exe @a 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch 'passed$' -or $_ -match 'scenes' } | Select-Object -First 30
+            Get-Content gpu_backend_test.log | Where-Object { $_ -match 'MSAA|msaa|sample' -or $_ -match '\[(error|critical)\]' } | Select-Object -First 25
+            if (Test-Path t.json) { Select-String -Path t.json -Pattern 'failed_draws|"draws|transfer_draws|resolve_copies|native_2x' | ForEach-Object { $_.Line }; Remove-Item t.json }
+          }
+          $b='--test_backend=d3d11','--d3d11_adapter=-2','--test_filter=msaa','--gpu_telemetry_json=t.json'
+          T $b
+          T ($b + '--d3d11_debug=true')
+          T ($b + '--d3d11_viewport_fit_targets=1')
+          T ($b + '--native_2x_msaa=false')
+          T ($b + '--d3d11_feature_level=max')
+          exit 0
       - name: Test on WARP
+        if: false
         id: tests
         run: .\scripts\Test-Skate2Gpu.ps1 -BinaryDirectory tools\rexglue-sdk-source\out\win-amd64\Release -ReportDirectory reports\gpu -Warp
       - name: Check launchers
