@@ -42,6 +42,16 @@ function Invoke-Test([string]$Name, [string]$Program, [string[]]$Arguments, [boo
     Write-Host ("{0} {1}" -f $(if ($passed) { 'PASS' } elseif ($Required) { 'FAIL' } else { 'INFO' }), $Name)
     $lines | Select-Object -First 25 | ForEach-Object { Write-Host "     $_" }
     if (-not $passed) { Write-Host "     exit code $($process.ExitCode)$(if ($timedOut) { ', timed out' }), see $log" }
+    $testLog = Join-Path $ReportDirectory 'gpu_backend_test.log'
+    if (Test-Path -LiteralPath $testLog -PathType Leaf) {
+        $logCopy = Join-Path $ReportDirectory "$Name.log"
+        Move-Item -LiteralPath $testLog -Destination $logCopy -Force
+        # Ended without reaching its own result.
+        if ($process.ExitCode -notin 0, 1) {
+            Write-Host '     Last output:'
+            @($text -split "`r?`n") + @(Get-Content -LiteralPath $logCopy) | Select-Object -Last 30 | ForEach-Object { Write-Host "       $_" }
+        }
+    }
     $rows.Add([ordered]@{ Name = $Name; Passed = $passed; Required = $Required; ExitCode = $process.ExitCode; Summary = $lines })
 }
 

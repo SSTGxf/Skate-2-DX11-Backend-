@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -1614,6 +1615,20 @@ int TestWindow(const std::string& backend, uint32_t frame_count) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  std::set_terminate([] {
+    if (std::exception_ptr exception = std::current_exception()) {
+      try {
+        std::rethrow_exception(exception);
+      } catch (const std::exception& e) {
+        std::fprintf(stderr, "FATAL: exception: %s\n", e.what());
+      } catch (...) {
+        std::fprintf(stderr, "FATAL: unknown exception\n");
+      }
+    }
+    std::fflush(stdout);
+    std::fflush(stderr);
+    std::abort();
+  });
   std::vector<std::string> arguments(argv, argv + argc);
   // Exact data is needed in the guest memory.
   arguments.insert(arguments.begin() + 1,
