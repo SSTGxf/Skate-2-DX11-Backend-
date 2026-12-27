@@ -24,6 +24,7 @@ $allowlist = @(
     'scripts/Capture-Skate2Load.ps1', 'scripts/analyze_frame_times.py',
     'scripts/tests/Test-FrameAnalysis.py', 'tools/Enter-BuildEnvironment.ps1',
     'scripts/tests/Test-BuildInvocation.ps1',
+    'scripts/tests/Test-D3D11Package.ps1',
     'scripts/tests/Test-PlayerLaunchers.ps1',
     'launcher/.gitignore', 'launcher/CMakeLists.txt', 'launcher/src/main.cpp',
     'launcher/src/launcher.rc', 'launcher/tests/Test-NativeLauncher.ps1',
@@ -49,6 +50,28 @@ $allowlist = @(
     'patches/rexglue-0.10.0-cvar-validator.patch',
     'patches/rexglue-0.10.0-vertex-buffer-coherency.patch',
     'patches/rexglue-0.10.0-present-idleclean-diagnostic.patch',
+    'patches/rexglue-0.10.0-d3d11-backend.patch',
+    'scripts/Apply-Skate2SdkPatches.ps1',
+    'scripts/Build-Skate2GpuRuntime.ps1',
+    'scripts/Test-Skate2Gpu.ps1',
+    'scripts/Package-Skate2D3D11.ps1',
+    'scripts/Install-Skate2D3D11.ps1',
+    'scripts/Benchmark-Skate2.ps1',
+    'scripts/Compare-Skate2Benchmarks.ps1',
+    'packaging/d3d11/Install.cmd',
+    'packaging/d3d11/Restore Original Runtime.cmd',
+    'packaging/d3d11/GPU Self Test.cmd',
+    'packaging/d3d11/START-HERE.txt',
+    'docs/D3D11_BACKEND.md',
+    'docs/D3D11_TESTING.md',
+    'docs/D3D11_KNOWN_ISSUES.md',
+    'docs/BENCHMARKING.md',
+    'docs/UPSTREAM_INTEGRATION.md',
+    'scripts/dev/update_sdk_overlay.py',
+    'Launch Skate 2 - DX11.cmd',
+    'Launch Skate 2 - DX11 Performance.cmd',
+    'Launch Skate 2 - DX12.cmd',
+    'Launch Skate 2 - DX11 Diagnostics.cmd',
     'licenses/ReXGlue-LICENSE.txt', 'licenses/NOTICE-INDEX.json',
     'licenses/SDL3-LICENSE.txt', 'licenses/HIDAPI-license-options.txt',
     'licenses/HIDAPI-BSD-LICENSE.txt', 'licenses/HIDAPI-Windows-NOTICE.txt',
@@ -72,6 +95,9 @@ $allowlist = @(
     'licenses/SDL3-yuv2rgb-LICENSE.txt', 'licenses/SDL3-Selected-Source-NOTICES.txt',
     'licenses/SIMDe-Selected-Header-NOTICES.txt'
 )
+# New SDK files, all of them reviewed source text or shader headers.
+$allowlist += @(Get-ChildItem -LiteralPath (Join-Path $workspace 'sdk-overlay') -Recurse -File | ForEach-Object {
+    $_.FullName.Substring($workspace.Length + 1).Replace('\', '/') } | Sort-Object)
 function Assert-OrdinaryPath([string]$Path) {
     for ($current = [IO.Path]::GetFullPath($Path); $current;) {
         if ((Test-Path -LiteralPath $current) -and

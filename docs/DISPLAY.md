@@ -12,6 +12,8 @@ Use **Launch Skate 2.exe** in the player-package root for the default profile. T
 | **Launch Skate 2 - 4x Quality.cmd** | 4× | Unlimited; experimental |
 | **Launch Skate 2 - 60 FPS.cmd** | Saved/default quality | Paced 60 FPS target |
 
+The **DX11** and **DX12** launchers are for testing the [Direct3D 11 backend](D3D11_BACKEND.md).
+
 **Launch Skate 2 - 2x Quality.cmd** and **Launch Skate 2 - Unlocked FPS.cmd** select the same profile as the default launcher. All supplied profiles enable synchronous shader compilation and GPU idle-clean synchronization. Directly opening `skate2.exe` does not apply a launcher profile.
 
 The native EXE runs the existing PowerShell startup logic. v0.1.1 changes the entrypoint and packaging while preserving the v0.1.0 game/runtime binaries and graphics fixes.

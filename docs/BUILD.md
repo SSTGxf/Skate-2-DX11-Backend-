@@ -63,7 +63,7 @@ Wait for **Game files imported and verified** before continuing. If `game` alrea
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Skate2.ps1 -Stage All -Jobs 4
 ```
 
-This applies the SDK patches, builds and installs the runtime, translates the supported executable into C++, and builds `skate2.exe` and the native **Launch Skate 2.exe** launcher. Stop if a step returns an error; logs are written under `reports`.
+This applies the SDK patches and the new files in `sdk-overlay`, builds and installs the runtime, translates the supported executable into C++, and builds `skate2.exe` and the native **Launch Skate 2.exe** launcher. Stop if a step returns an error; logs are written under `reports`.
 
 To match the timing-enabled development build, add `-PerformanceCounters`. This enables frame-capture counters in Release; it does not change the launcher's graphics profile. Builds without it omit those counters.
 
@@ -72,6 +72,20 @@ To match the timing-enabled development build, add `-PerformanceCounters`. This 
 Open **Launch Skate 2.exe** from the repository root after the build. It uses the existing PowerShell startup logic to select 2× quality and unlimited FPS with the graphics synchronization settings. **Launch Skate 2.cmd** remains supported. Use **Launch Skate 2 - 1x Performance.cmd** for lower GPU load.
 
 The executable and runtime DLLs are built under `skate2/out/build/win-amd64-release`. Saves, cache, and settings are stored under `skate2/`. See [Installation and controls](INSTALL.md#settings-and-controls).
+
+## Building only the runtime
+
+The two runtime DLLs, with the Direct3D 11 and 12 backends, can be built and tested without game files:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Bootstrap-Skate2Sdk.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Skate2GpuRuntime.ps1 -Test
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Package-Skate2D3D11.ps1
+```
+
+`-Test` runs the [GPU tests](D3D11_TESTING.md) on your GPU. The last command makes the test package for an existing v0.1.1 installation under `packages`. GitHub Actions does the same on every push (`.github/workflows/gpu-runtime.yml`), with the software adapter.
+
+If the SDK checkout has an older version of the Direct3D 11 patch, delete `tools\rexglue-sdk-source` and run the bootstrap script again.
 
 ## Building only the native launcher
 

@@ -1,0 +1,68 @@
+# Benchmarking
+
+For comparing Direct3D 11 with Direct3D 12 on the same PC. Nothing is uploaded.
+
+## One run
+
+From the game folder:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Benchmark-Skate2.ps1 -Backend d3d11 -RenderScale 1 -FrameRate unlimited -Scene "Community Center, standing still" -PcieSetting Gen3
+```
+
+The game starts. Get to the scene within 180 seconds of the first frame, stay there for 120 seconds, wait 15 more, and quit. (Statistics are saved every 10 seconds.) Change these with `-StartSeconds` and `-DurationSeconds`. A run that ends early records nothing.
+
+The result is a JSON file in `benchmarks`, with the average, 1% and 0.1% lows, percentiles, GPU times, draws, waits, bytes, PCIe link state, driver and runtime hash. The link state is sampled during the run because idle GPUs lower it.
+
+To list all results and write `benchmarks\summary.csv`:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Compare-Skate2Benchmarks.ps1
+```
+
+## Rules
+
+1. Change one thing at a time.
+2. Do at least 3 runs of each setting, alternating the backends: 11, 12, 11, 12.
+3. Throw away the first run after installing or changing the driver, because shaders are compiled in it.
+4. Same place, same camera, same time in the game. Don't touch the controller while measuring.
+5. A difference smaller than the range between runs isn't a result.
+6. Close other programs. Don't run the diagnostics launcher or an overlay for the numbers.
+7. For how fast the backends are, use `unlimited`. For how smooth they are, use `60`.
+
+## Matrix
+
+| GPU | Backend | Scale | Frame rate | PCIe | Average | 1% low | Runs |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RX 5700 XT | DX12 | 1× | unlimited | Gen3 | | | |
+| RX 5700 XT | DX11 | 1× | unlimited | Gen3 | | | |
+| RX 5700 XT | DX12 | 2× | unlimited | Gen3 | | | |
+| RX 5700 XT | DX11 | 2× | unlimited | Gen3 | | | |
+| RX 5700 XT | DX12 | 1× | unlimited | Gen2 | | | |
+| RX 5700 XT | DX11 | 1× | unlimited | Gen2 | | | |
+| RX 5700 XT | DX12 | 2× | unlimited | Gen2 | | | |
+| RX 5700 XT | DX11 | 2× | unlimited | Gen2 | | | |
+| GTX 570 | DX11 | 1× | unlimited | Gen2 | | | |
+
+Repeat for `original` (30 FPS) and `60`. Empty means not measured.
+
+PCIe Gen2 is set in the BIOS, for the slot. Check `PcieLinksDuringRun` in the results: it must say 2 during the run.
+
+## What the numbers are
+
+- **Guest frames** are what the game rendered. The 1% low is the average of the slowest 1% of frames, not the 99th percentile, which is listed separately.
+- **Displayed frames** need [PresentMon](https://github.com/GameTechDev/PresentMon): add `-PresentMon` and the path of its executable. CapFrameX, RTSS and Afterburner see normal Direct3D 11 presents too.
+- **Bytes** are what was asked from the graphics API. They're estimates of the bus load, not measured traffic. GPU-Z's bus load sensor measures it.
+- **With Direct3D 12**, only frame times, draws, readback and frame queue waits and readback bytes are counted. Its zeros elsewhere mean "not measured".
+
+## Earlier Direct3D 12 logs
+
+| | Run 001 | Run 002 |
+| --- | --- | --- |
+| Settings | 60 FPS, 1× | unlimited, 2× |
+| Idle-clean checks | 18,000 | 18,000 |
+| Waits | 173 | 272 |
+| Total wait | 1,247.6 ms | 1,185.5 ms |
+| Per wait | 7.21 ms | 4.36 ms |
+
+These are from startup, and more than one setting differs between them. They don't show an improvement, or that these waits limit the frame rate. Run 002 also created 114 pipelines in 18.5 s, which is a startup cost.

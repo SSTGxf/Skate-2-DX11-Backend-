@@ -6,7 +6,7 @@
 | --- | --- |
 | Distribution | A compiled Windows player ZIP is provided on [Releases](https://github.com/christianortel/skate2-recompile-pc/releases/latest). Original game files must be imported separately. |
 | Game revision | Only the executable listed in [INSTALL.md](INSTALL.md#supported-game-version) is accepted. |
-| Platforms | Windows x64 / Direct3D 12 only. |
+| Platforms | Windows x64 / Direct3D 12. The Direct3D 11 backend is [not validated in the game](D3D11_KNOWN_ISSUES.md). |
 | Launcher | v0.1.1 adds `Launch Skate 2.exe`; CMD launchers remain supported. The native EXE still requires the supplied scripts and Windows PowerShell 5.1. |
 | Campaign | Campaign progression has been played for approximately an hour without reported glitches. Full completion, every mission, and photo challenges have not been validated. |
 | Saves | Existing career save/reload works in the development build. Migration, additional save cases, and interrupted-save recovery need testing. |
