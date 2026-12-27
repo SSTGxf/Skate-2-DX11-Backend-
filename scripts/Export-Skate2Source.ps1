@@ -24,6 +24,7 @@ $allowlist = @(
     'scripts/Capture-Skate2Load.ps1', 'scripts/analyze_frame_times.py',
     'scripts/tests/Test-FrameAnalysis.py', 'tools/Enter-BuildEnvironment.ps1',
     'scripts/tests/Test-BuildInvocation.ps1',
+    'scripts/tests/Test-D3D11Package.ps1',
     'scripts/tests/Test-PlayerLaunchers.ps1',
     'launcher/.gitignore', 'launcher/CMakeLists.txt', 'launcher/src/main.cpp',
     'launcher/src/launcher.rc', 'launcher/tests/Test-NativeLauncher.ps1',

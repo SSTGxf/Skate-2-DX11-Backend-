@@ -4,6 +4,8 @@ A community Windows port of the Xbox 360 version of **Skate 2**, built with [ReX
 
 **[Download Skate 2 PC for Windows](https://github.com/christianortel/skate2-recompile-pc/releases/latest)** — a compiled player package. No compiler or development tools are needed to play.
 
+> **This fork adds an experimental Direct3D 11 backend** for older GPUs (feature level 11_0), beside Direct3D 12. It passes synthetic GPU tests on software adapters, but it **hasn't run the game or a physical GPU yet**. See [the backend](docs/D3D11_BACKEND.md), [how to test it](docs/D3D11_TESTING.md) and [its known issues](docs/D3D11_KNOWN_ISSUES.md). For playing, use the original project's release below, which has Direct3D 12 only.
+
 ## Getting started
 
 1. Download **Skate2-PC-v0.1.1-Windows-x64.zip** from [Releases](https://github.com/christianortel/skate2-recompile-pc/releases/latest) and extract the entire ZIP into a writable folder.
@@ -46,6 +48,11 @@ Testing includes Free Skate, campaign progression, instant replay, save/reload, 
 | [Display and performance](docs/DISPLAY.md) | Rendering quality, FPS options, monitors, 4K, and ultrawide status |
 | [Known issues and roadmap](docs/KNOWN_ISSUES.md) | Current limitations and planned work |
 | [How it works](docs/HOW_IT_WORKS.md) | Recompilation approach and project credits |
+| [Direct3D 11 backend](docs/D3D11_BACKEND.md) | Settings, architecture and credits |
+| [Testing Direct3D 11](docs/D3D11_TESTING.md) | Results, RX 5700 XT procedure, GTX 570 checklist |
+| [Direct3D 11 known issues](docs/D3D11_KNOWN_ISSUES.md) | Limits and what isn't verified |
+| [Benchmarking](docs/BENCHMARKING.md) | Comparing the backends |
+| [Upstream integration](docs/UPSTREAM_INTEGRATION.md) | Notes for proposing the backend to the SDK |
 
 ## Reporting a problem
 

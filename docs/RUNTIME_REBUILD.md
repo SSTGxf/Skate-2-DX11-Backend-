@@ -36,6 +36,8 @@ Changes to the public C++ ABI can require rebuilding the application too. Keep t
 
 ## Exact build scope
 
+Releases made from this fork also enable D3D11. Their source is the tagged commit: `sdk-overlay`, `patches` and the pinned SDK. `Build-Skate2GpuRuntime.ps1` rebuilds the DLLs from them.
+
 The recipe enables D3D12 and release performance counters. Vulkan, FidelityFX, Tracy, and the upstream test suite are disabled, matching this Windows runtime. It preserves the SDK's shader-library dependency and embedded shader/font sources. Full selected FFmpeg and libmspack source trees, their license files, FFmpeg platform configuration, and the SDK's codec-list overlays are included. FFmpeg's selected configuration has GPL, nonfree, and version-3-only options disabled.
 
 Two archive-only CMake preparations are made in the temporary copy: the Git-submodule `.git` check is gated off after the manifest's source files have been copied, and the version resolver is given the shipped `0.10.0` version because the archive has no Git history. The original archived CMake files remain unchanged. These adaptations do not change runtime behavior. Build timestamps, toolchain versions, and debug paths can change binary hashes, so byte-for-byte reproducibility is not claimed.

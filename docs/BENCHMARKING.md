@@ -10,7 +10,7 @@ From the game folder:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Benchmark-Skate2.ps1 -Backend d3d11 -RenderScale 1 -FrameRate unlimited -Scene "Community Center, standing still" -PcieSetting Gen3
 ```
 
-The game starts. Get to the scene within 180 seconds of the first frame, stay there for 120 seconds, and quit. Change these with `-StartSeconds` and `-DurationSeconds`. A run that ends early records nothing.
+The game starts. Get to the scene within 180 seconds of the first frame, stay there for 120 seconds, wait 15 more, and quit. (Statistics are saved every 10 seconds.) Change these with `-StartSeconds` and `-DurationSeconds`. A run that ends early records nothing.
 
 The result is a JSON file in `benchmarks`, with the average, 1% and 0.1% lows, percentiles, GPU times, draws, waits, bytes, PCIe link state, driver and runtime hash. The link state is sampled during the run because idle GPUs lower it.
 

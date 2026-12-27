@@ -62,7 +62,7 @@ if ($Backend -eq 'd3d11') {
     if ($FeatureLevel) { $arguments += " -FeatureLevel $FeatureLevel" }
     if ($MemoryBudgetMB) { $arguments += " -MemoryBudgetMB $MemoryBudgetMB" }
 }
-Write-Host "Be in the scene '$Scene' $StartSeconds s after the first frame, and stay for $DurationSeconds s. Then quit the game."
+Write-Host "Be in the scene '$Scene' $StartSeconds s after the first frame, and stay for $DurationSeconds s. Then wait 15 s more, as statistics are saved every 10 s, and quit the game."
 $presentMonProcess = $null
 if ($PresentMon) {
     $presentCsv = Join-Path $reports "$name-presentmon.csv"

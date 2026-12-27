@@ -20,7 +20,7 @@ For the port in general, see [known issues](KNOWN_ISSUES.md).
 | Pixel shader export where the destination isn't known, or spans over 128 MB | Not exported. Logged, and counted as `memexport_unresolved_draws` |
 | Order between vertex and pixel export in the same draw | Vertex exports are done after the draw |
 | Vertex shaders with export and vertex reuse | The compute version runs per index, so shared vertices export more than once, with the same result |
-| Primitive restart index other than all ones | Converted on the CPU where it differs, as Direct3D 11 has a fixed one |
+| Strips without primitive restart that use the index 65535 (or 4294967295) as a vertex | The strip restarts there. Direct3D 11 can't turn restarting off |
 | Line patches | Not supported, as with Direct3D 12 |
 
 If a scene uses one of these, it shows in the log. Whether Skate 2 does isn't known yet: that's one of the things [testing](D3D11_TESTING.md) finds out.

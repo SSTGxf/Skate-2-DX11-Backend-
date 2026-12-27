@@ -2,6 +2,8 @@
 
 This project uses [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) at revision `f5337cdc947ff6d4c4196737e2c807a48f2a1fc2`. Portions derive from [Xenia](https://github.com/xenia-project/xenia). Their notice is included as [ReXGlue-LICENSE.txt](licenses/ReXGlue-LICENSE.txt).
 
+The Direct3D 11 backend in `sdk-overlay` and `patches/rexglue-0.10.0-d3d11-backend.patch` derives from [ShiftGlue SDK](https://github.com/arcanite24/shiftglue-sdk) at revision `0c2187cbdc1857029550f510f4d3d5bee36a57a6`, whose Direct3D 11 backend is by Brandon G. Neri, and from the Direct3D 12 backend of Xenia, Copyright 2022 Ben Vanik. ShiftGlue is a fork of ReXGlue SDK with the same license text, included as [ReXGlue-LICENSE.txt](licenses/ReXGlue-LICENSE.txt). These files stay under that BSD license.
+
 ## Dependency notices
 
 The `licenses` directory contains 45 upstream notice files, including selected source-file attributions and embedded font licenses. [NOTICE-INDEX.json](licenses/NOTICE-INDEX.json) records their sources, hashes, and distribution requirements. `scripts/Collect-Skate2Notices.ps1` verifies the collection against local SDK sources and recorded provenance.

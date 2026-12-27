@@ -15,6 +15,7 @@
 #include <fmt/format.h>
 
 #include <rex/cvar.h>
+#include <rex/filesystem.h>
 #include <rex/logging.h>
 
 REXCVAR_DEFINE_STRING(gpu_telemetry_csv, "", "GPU/Telemetry",
@@ -126,7 +127,7 @@ void GpuTelemetry::Initialize(std::vector<std::pair<std::string, std::string>> p
   skip_seconds_ = REXCVAR_GET(gpu_telemetry_skip_seconds);
   std::string csv_path = REXCVAR_GET(gpu_telemetry_csv);
   if (!csv_path.empty()) {
-    csv_file_ = std::fopen(csv_path.c_str(), "w");
+    csv_file_ = rex::filesystem::OpenFile(rex::to_path(csv_path), "w");
     if (!csv_file_) {
       REXGPU_ERROR("Failed to open {} for writing GPU telemetry", csv_path);
     } else {
@@ -277,7 +278,7 @@ void GpuTelemetry::WriteJson() const {
   if (json_path_.empty()) {
     return;
   }
-  std::FILE* file = std::fopen(json_path_.c_str(), "w");
+  std::FILE* file = rex::filesystem::OpenFile(rex::to_path(json_path_), "w");
   if (!file) {
     REXGPU_ERROR("Failed to open {} for writing the GPU telemetry summary", json_path_);
     return;

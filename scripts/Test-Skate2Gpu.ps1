@@ -17,7 +17,7 @@ $BinaryDirectory = (Resolve-Path -LiteralPath $BinaryDirectory).Path
 if (-not $ReportDirectory) { $ReportDirectory = Join-Path $BinaryDirectory ('reports\gpu-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 [IO.Directory]::CreateDirectory($ReportDirectory) | Out-Null
 $ReportDirectory = (Resolve-Path -LiteralPath $ReportDirectory).Path
-if ($Warp) { $Adapter = -2 }
+$adapterIndex = if ($Warp) { -2 } else { $Adapter }
 $rows = [Collections.Generic.List[object]]::new()
 
 function Invoke-Test([string]$Name, [string]$Program, [string[]]$Arguments, [bool]$Required = $true) {
@@ -49,12 +49,12 @@ $unitArguments = @(); if ($Warp) { $unitArguments += '--warp' }
 Invoke-Test 'd3d11-unit' 'd3d11_unit_test.exe' $unitArguments
 foreach ($scale in $Scales) {
     $common = @("--draw_resolution_scale_x=$scale", "--draw_resolution_scale_y=$scale")
-    $d3d11 = $common + @('--test_backend=d3d11', "--d3d11_adapter=$Adapter")
+    $d3d11 = $common + @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex")
     Invoke-Test "d3d11-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @("--test_output=out-d3d11-${scale}x", "--gpu_telemetry_json=d3d11-${scale}x.json"))
     Invoke-Test "d3d11-max-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_feature_level=max'))
     if (-not $SkipD3D12) {
         # Draws are skipped while pipelines are being created without this.
-        $d3d12 = $common + @('--test_backend=d3d12', "--d3d12_adapter=$Adapter", '--async_shader_compilation=false')
+        $d3d12 = $common + @('--test_backend=d3d12', "--d3d12_adapter=$adapterIndex", '--async_shader_compilation=false')
         Invoke-Test "d3d12-rtv-${scale}x" 'gpu_backend_test.exe' ($d3d12 + @('--render_target_path_d3d12=rtv', "--test_output=out-d3d12-rtv-${scale}x")) $false
         Invoke-Test "d3d12-rov-${scale}x" 'gpu_backend_test.exe' ($d3d12 + @('--render_target_path_d3d12=rov', "--test_output=out-d3d12-rov-${scale}x")) $false
         Invoke-Test "compare-rtv-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rtv-${scale}x,out-d3d11-${scale}x")
@@ -64,15 +64,15 @@ foreach ($scale in $Scales) {
 }
 # Persistent shader storage: written in the first session, used in the second.
 foreach ($session in 1, 2) {
-    Invoke-Test "d3d11-storage-$session" 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$Adapter", '--test_shader_storage=storage', "--gpu_telemetry_json=storage-$session.json")
+    Invoke-Test "d3d11-storage-$session" 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_shader_storage=storage', "--gpu_telemetry_json=storage-$session.json")
 }
 $storage = Get-Content -LiteralPath (Join-Path $ReportDirectory 'storage-2.json') -Raw -ErrorAction SilentlyContinue
 $storagePassed = $storage -and ($storage | ConvertFrom-Json).totals.shaders_translated -eq 0
 $rows.Add([ordered]@{ Name = 'd3d11-storage-used'; Passed = [bool]$storagePassed; Required = $true })
 Write-Host ("{0} d3d11-storage-used" -f $(if ($storagePassed) { 'PASS' } else { 'FAIL' }))
 # With the least memory: everything not needed for a frame is evicted.
-Invoke-Test 'd3d11-memory-budget' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$Adapter", '--d3d11_memory_budget_mb=1')
-Invoke-Test 'd3d11-window' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$Adapter", '--test_window=120')
+Invoke-Test 'd3d11-memory-budget' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_memory_budget_mb=1')
+Invoke-Test 'd3d11-window' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=120')
 # An adapter that doesn't exist must be an error, not a switch to another adapter or API.
 Invoke-Test 'd3d11-no-fallback' 'gpu_backend_test.exe' @('--test_backend=d3d11', '--d3d11_adapter=31') $false
 $noFallback = $rows[$rows.Count - 1]
