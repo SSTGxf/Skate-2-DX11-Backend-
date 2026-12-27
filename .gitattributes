@@ -1,3 +1,8 @@
 # Preserve exact upstream notice bytes and the matching inventory hashes on
 # Windows checkouts, including when core.autocrlf is enabled by the user.
 licenses/* -text
+
+# git apply handles SDK checkouts with either kind of line endings, but only if the patch
+# has the original ones, which core.autocrlf (the default of Git for Windows) would change.
+patches/*.patch text eol=lf
+sdk-overlay/** text eol=lf

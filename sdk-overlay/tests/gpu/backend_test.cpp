@@ -933,6 +933,78 @@ Outputs SceneWraparound(Gpu& gpu) {
   return {whole, wrapped, again};
 }
 
+// The guest vertex shader is used as a domain shader.
+Outputs SceneTessellation(Gpu& gpu, PrimitiveType type, xenos::TessellationMode mode,
+                          float level) {
+  BeginScene(gpu);
+  reg::VGT_OUTPUT_PATH_CNTL output_path = {};
+  output_path.path_select = xenos::VGTOutputPath::kTessellationEnable;
+  gpu.SetRegister(output_path);
+  reg::VGT_HOS_CNTL tessellation = {};
+  tessellation.tess_mode = mode;
+  gpu.SetRegister(tessellation);
+  gpu.SetRegister(XE_GPU_REG_VGT_HOS_MIN_TESS_LEVEL, level - 1.0f);
+  gpu.SetRegister(XE_GPU_REG_VGT_HOS_MAX_TESS_LEVEL, level - 1.0f);
+  const float constants[4][4] = {{1.5f, 1.5f, 0.0f, 0.0f},
+                                 {-0.75f, -0.75f, 0.5f, 1.0f},
+                                 {1.0f, 1.0f, 0.0f, 0.0f},
+                                 {0.0f, 0.0f, 0.0f, 1.0f}};
+  for (uint32_t i = 0; i < 16; ++i) {
+    gpu.SetRegister(XE_GPU_REG_SHADER_CONSTANT_000_X + i, constants[i >> 2][i & 3]);
+  }
+  // The domain location is r0.xyz for triangles, and r0.yz for quads.
+  bool is_quad = type == PrimitiveType::kQuadPatch;
+  auto location = is_quad ? R(0).Swizzled(1, 2, 0, 0) : R(0);
+  XenosAssembler a;
+  a.Alloc(ucode::AllocType::kVsPosition, 1);
+  a.MadExport(XenosAssembler::Export::kVSPosition, location, C(0), C(1));
+  a.Alloc(ucode::AllocType::kVsInterpolators, 1);
+  a.MadExport(XenosAssembler::Export::kVSInterpolator0, location, C(2), C(3));
+  gpu.SetShader(xenos::ShaderType::kVertex, a.Assemble());
+  gpu.Draw(type, 1);
+  Output color = ResolveColor(gpu);
+  gpu.Submit();
+  // Inside for both domains. Y is up in the clip space.
+  constexpr uint32_t kX = 64, kY = 190;
+  uint32_t actual = ReadPixel(gpu, color, kX, kY);
+  float u = (((kX + 0.5f) / 128.0f - 1.0f) + 0.75f) / 1.5f;
+  float v = ((1.0f - (kY + 0.5f) / 128.0f) + 0.75f) / 1.5f;
+  CHECK_SCENE(std::abs(float(actual & 0xFF) - u * 255.0f) <= 2.0f &&
+                  std::abs(float((actual >> 8) & 0xFF) - v * 255.0f) <= 2.0f,
+              "%08X", actual);
+  CHECK_SCENE((ReadPixel(gpu, color, 200, 60) != 0) == is_quad, "%08X",
+              ReadPixel(gpu, color, 200, 60));
+  CHECK_SCENE(!ReadPixel(gpu, color, 10, 10), "%08X", ReadPixel(gpu, color, 10, 10));
+  return {color};
+}
+
+// The number of samples that passed the depth test, written to the guest memory.
+Outputs SceneOcclusionQuery(Gpu& gpu) {
+  BeginScene(gpu);
+  uint32_t counts = gpu.Allocate(sizeof(xenos::xe_gpu_depth_sample_counts), 64);
+  gpu.SetRegister(XE_GPU_REG_RB_SAMPLE_COUNT_ADDR, Gpu::Physical(counts));
+  gpu.SetDepthControl(true, true, xenos::CompareFunction::kLessEqual);
+  // Occluder in the left half.
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               SolidRectangle(-1.0f, 1.0f, 0.0f, -1.0f, 0.25f, kRed));
+  gpu.Packet3(xenos::PM4_EVENT_WRITE_ZPD, {21});
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               SolidRectangle(-0.5f, 0.5f, 0.5f, -0.5f, 0.5f, kGreen));
+  // The guest marks what's awaited, and the end of the query is recognized by that. Written
+  // by the GPU as splitting the query between submissions is not supported by Direct3D 12.
+  for (uint32_t i = 0; i < sizeof(xenos::xe_gpu_depth_sample_counts); i += 4) {
+    gpu.Packet3(xenos::PM4_MEM_WRITE,
+                {(Gpu::Physical(counts) + i) | uint32_t(Endian::k8in32), 0xFFFFFEED});
+  }
+  gpu.Packet3(xenos::PM4_EVENT_WRITE_ZPD, {21});
+  gpu.Submit();
+  auto& result = *gpu.memory().TranslateVirtual<xenos::xe_gpu_depth_sample_counts*>(counts);
+  uint32_t passed = result.ZPass_A + result.ZPass_B;
+  // 64x128 pixels. The depth function is less or equal.
+  CHECK_SCENE(passed == 64 * 128, "%u passed", passed);
+  return {{counts, sizeof(xenos::xe_gpu_depth_sample_counts)}};
+}
+
 // Resolve to a texture that's used as a source later.
 Outputs SceneRenderToTexture(Gpu& gpu) {
   BeginScene(gpu);
@@ -1384,6 +1456,25 @@ const Scene kScenes[] = {
     {"texture_dxn",
      [](Gpu& g) { return SceneTextureFormat(g, TextureFormat::k_DXN, 16, 4, Endian::k8in16, false); },
      2, 0.0},
+    {"tessellation_triangle_discrete",
+     [](Gpu& g) {
+       return SceneTessellation(g, PrimitiveType::kTrianglePatch, xenos::TessellationMode::kDiscrete,
+                                3.0f);
+     },
+     1, 0.01},
+    {"tessellation_triangle_continuous",
+     [](Gpu& g) {
+       return SceneTessellation(g, PrimitiveType::kTrianglePatch,
+                                xenos::TessellationMode::kContinuous, 4.5f);
+     },
+     1, 0.01},
+    {"tessellation_quad_continuous",
+     [](Gpu& g) {
+       return SceneTessellation(g, PrimitiveType::kQuadPatch, xenos::TessellationMode::kContinuous,
+                                6.0f);
+     },
+     1, 0.01},
+    {"occlusion_query", SceneOcclusionQuery, 0, 0.0},
     {"vertex_coherency", SceneVertexCoherency, 0, 0.0},
     {"memexport_vertex", [](Gpu& g) { return SceneVertexMemExport(g, false, false); }, 0, 0.0},
     {"memexport_vertex_indexed", [](Gpu& g) { return SceneVertexMemExport(g, true, false); }, 0,
