@@ -31,9 +31,12 @@
 #include <rex/logging.h>
 #include <rex/math.h>
 
-REXCVAR_DEFINE_BOOL(d3d11_stencil_transfer_scan, true, "GPU/D3D11",
-                    "Without stencil reference output, find out which stencil bits are used before "
-                    "transferring stencil between render targets, to skip the passes of the others")
+// Off by default: on the GeForce GTX 570 (driver 388.13) it made the transfers slower, not
+// faster, and the GPU hung in both runs with it.
+REXCVAR_DEFINE_BOOL(d3d11_stencil_transfer_scan, false, "GPU/D3D11",
+                    "Experimental. Without stencil reference output, find out which stencil bits are "
+                    "used before transferring stencil between render targets, to skip the passes of "
+                    "the others")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(d3d11_stencil_reference_output, true, "GPU/D3D11",
                     "Transfer stencil in one pass using SV_StencilRef where the device supports it "
@@ -1330,7 +1333,11 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
               context->VSSetConstantBuffers(0, 1, &stencil_bit_constants);
             }
             context->OMSetDepthStencilState(stencil_bit_states_[j].Get(), UINT8_MAX);
+            ID3D11Query* pass_query = command_processor_.BeginStencilPassQuery();
             context->Draw(vertex_count, first_vertex);
+            if (pass_query) {
+              context->End(pass_query);
+            }
             ++statistics_.transfer_draws;
           }
           if (scan_shader) {

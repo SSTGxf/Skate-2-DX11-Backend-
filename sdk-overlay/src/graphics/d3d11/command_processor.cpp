@@ -274,6 +274,16 @@ void D3D11CommandProcessor::UpdateCompletedFrame() {
       telemetry_.SetGpuTime(timestamps.telemetry_frame, double(end - begin) * to_milliseconds,
                             &phases);
     }
+    uint64_t stencil_passes_used = 0;
+    for (size_t i = 0; i < timestamps.stencil_pass_count; ++i) {
+      BOOL any_samples = FALSE;
+      if (context->GetData(timestamps.stencil_passes[i].Get(), &any_samples, sizeof(any_samples),
+                           D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK) {
+        stencil_passes_used += any_samples != FALSE;
+      }
+    }
+    telemetry_.AddToFrame(timestamps.telemetry_frame, GpuTelemetry::kStencilPassesUsed,
+                          stencil_passes_used);
   }
 }
 
@@ -349,6 +359,7 @@ void D3D11CommandProcessor::BeginFrameIfNeeded() {
     if (timestamps.disjoint && !timestamps.pending) {
       timestamps.telemetry_frame = telemetry_.frame();
       timestamps.phase_count = 0;
+      timestamps.stencil_pass_count = 0;
       GetContext()->Begin(timestamps.disjoint.Get());
       GetContext()->End(timestamps.begin.Get());
       frame_timestamps_open_ = true;
@@ -389,6 +400,26 @@ bool D3D11CommandProcessor::BeginGpuPhase(GpuTelemetry::GpuPhase phase) {
   GetContext()->End(timestamps.phases[timestamps.phase_count].begin.Get());
   gpu_phase_open_ = true;
   return true;
+}
+
+ID3D11Query* D3D11CommandProcessor::BeginStencilPassQuery() {
+  if (!frame_timestamps_open_) {
+    return nullptr;
+  }
+  FrameTimestamps& timestamps = frame_timestamps_[frame_timestamps_index_];
+  if (timestamps.stencil_pass_count >= timestamps.stencil_passes.size()) {
+    Microsoft::WRL::ComPtr<ID3D11Query> query;
+    // The predicate is only a yes or no, unlike the count of the samples.
+    D3D11_QUERY_DESC query_desc = {D3D11_QUERY_OCCLUSION_PREDICATE, 0};
+    if (FAILED(GetDevice()->CreateQuery(&query_desc, &query))) {
+      return nullptr;
+    }
+    timestamps.stencil_passes.push_back(std::move(query));
+  }
+  ID3D11Query* query = timestamps.stencil_passes[timestamps.stencil_pass_count++].Get();
+  GetContext()->Begin(query);
+  telemetry_.Add(GpuTelemetry::kStencilPasses);
+  return query;
 }
 
 void D3D11CommandProcessor::EndGpuPhase() {

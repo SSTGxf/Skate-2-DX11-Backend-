@@ -31,6 +31,24 @@ def redact(text):
     return re.sub(r"(?i)([a-z]:\\users\\)[^\\\s'\"]+", r"\1(removed)", text)
 
 
+def collapse(text):
+    """Keeps the first of many similar lines in a row, such as errors of each draw."""
+    lines, last, repeated = [], None, 0
+    for line in text.splitlines() + [None]:
+        kind = None if line is None else re.sub(r"^\[[^\]]*\]|[0-9A-Fa-f]*[0-9][0-9A-Fa-f]*", "", line)
+        if kind == last and line is not None:
+            repeated += 1
+            if repeated < 5:
+                lines.append(line)
+            continue
+        if repeated >= 5:
+            lines.append(f"({repeated - 4} more similar lines removed)")
+        last, repeated = kind, 0
+        if line is not None:
+            lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
 def low_1_percent(times):
     slowest = sorted(times)[-max(len(times) // 100, 1):]
     return 1000.0 * len(slowest) / sum(slowest)
@@ -53,10 +71,14 @@ def read_log(text):
 
 
 def add(arguments):
-    text = redact(Path(arguments.log).read_text(encoding="utf-8", errors="replace"))
+    text = collapse(redact(Path(arguments.log).read_text(encoding="utf-8", errors="replace")))
     run = read_log(text)
     name = re.sub(r"[^0-9]", "", run["date"])
     name = f"{name[:8]}-{name[8:]}-{run['api'].lower()}"
+    start = re.search(r"\d\d:\d\d:(\d\d)", text).group(1)
+    if any(r["name"] == name and r.get("second", start) != start for r in load()):
+        name += "-" + start
+    run["second"] = start
     run.update(name=name, build=arguments.build, note=arguments.note)
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / f"{name}.log").write_text(text, encoding="utf-8", newline="\n")

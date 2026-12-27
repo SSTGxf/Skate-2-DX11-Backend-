@@ -196,6 +196,20 @@ void GpuTelemetry::SetGpuTime(uint64_t frame, double milliseconds, const GpuPhas
   }
 }
 
+void GpuTelemetry::AddToFrame(uint64_t frame, Counter counter, uint64_t count) {
+  if (frame == frame_) {
+    Add(counter, count);
+    return;
+  }
+  totals_[counter] += count;
+  for (Row& row : pending_rows_) {
+    if (row.frame == frame) {
+      row.counters[counter] += count;
+      break;
+    }
+  }
+}
+
 void GpuTelemetry::EndFrame() {
   auto now = std::chrono::steady_clock::now();
   if (!has_last_frame_) {

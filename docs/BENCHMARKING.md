@@ -78,7 +78,7 @@ The statistics of Direct3D 11 also tell where the time of the thread that proces
 | `resolve_cpu_ns`, `swap_cpu_ns` | Resolves, and the end of the frame |
 | `frame_queue_wait_us` (microseconds) | Waiting for the GPU. Usually within `draw_cpu_ns` too |
 
-Of the GPU time, `gpu_transfer_ms` is moving data between render targets that share EDRAM, and `gpu_resolve_ms` is copying them to memory. The rest of `gpu_ms` is mostly the draws of the game. `gpu_ms` also includes any time in which the GPU waits for the CPU.
+Of the GPU time, `gpu_transfer_ms` is moving data between render targets that share EDRAM, and `gpu_resolve_ms` is copying them to memory. `stencil_passes_used` of `stencil_passes` had any effect (11_0 only). The rest of `gpu_ms` is mostly the draws of the game. `gpu_ms` also includes any time in which the GPU waits for the CPU.
 
 A high `draw_cpu_ns` without the queue wait means that the CPU or the driver is the limit. A high `frame_queue_wait_us` means the GPU. Drivers can also wait for the GPU in other places, so if the frame rate hardly depends on the number of draws, it's the GPU too. Use the unlimited mode for this: the 60 FPS mode rounds slow frames down to 30 FPS.
 

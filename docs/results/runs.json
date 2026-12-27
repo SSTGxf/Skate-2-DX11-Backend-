@@ -141,5 +141,50 @@
     "failed_draws": 0,
     "gameplay_fps": 16.179923163118822,
     "gameplay_low_1_percent_fps": 8.195247826463604
+  },
+  {
+    "date": "2026-12-27 17:55",
+    "gpu": "AMD Radeon RX 5700 XT",
+    "api": "DX11",
+    "mode": "unlimited",
+    "scale": "2",
+    "clean_exit": true,
+    "gpu_errors": 0,
+    "second": "24",
+    "name": "20261227-1755-dx11",
+    "build": "906cfb4",
+    "note": "Only 8 seconds, to the first menu"
+  },
+  {
+    "date": "2026-12-27 17:55",
+    "gpu": "NVIDIA GeForce GTX 570",
+    "api": "DX11",
+    "mode": "unlimited",
+    "scale": "1",
+    "clean_exit": false,
+    "gpu_errors": 255,
+    "second": "40",
+    "name": "20261227-1755-dx11-40",
+    "build": "906cfb4",
+    "note": "**GPU hang** after 20 s, overclocked. Never left the menus. Stencil scan on",
+    "average_fps": 17.018,
+    "low_1_percent_fps": 8.199,
+    "failed_draws": 0
+  },
+  {
+    "date": "2026-12-27 17:56",
+    "gpu": "NVIDIA GeForce GTX 570",
+    "api": "DX11",
+    "mode": "unlimited",
+    "scale": "1",
+    "clean_exit": false,
+    "gpu_errors": 758,
+    "second": "38",
+    "name": "20261227-1756-dx11",
+    "build": "906cfb4",
+    "note": "**GPU hang** after 16 s, overclocked. Never left the menus. Stencil scan on",
+    "average_fps": 24.233,
+    "low_1_percent_fps": 9.576,
+    "failed_draws": 0
   }
 ]

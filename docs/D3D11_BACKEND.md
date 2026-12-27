@@ -26,7 +26,7 @@ All are in the F4 menu, and can be given as `--name=value`.
 | `d3d11_adapter` | `-1` | DXGI adapter index. `-1`: a physical one, high-performance first. `-2`: WARP |
 | `d3d11_memory_budget_mb` | `0` | Video memory to assume. `1280` simulates a GTX 570. `0`: what the adapter reports |
 | `d3d11_present_idleclean_sync` | `false` | Same wait as the port's `d3d12_present_idleclean_sync`. The launchers enable it for Direct3D 12 only. Direct3D 11 orders uploads and rendering itself, so here it only makes the CPU and the GPU take turns |
-| `d3d11_stencil_transfer_scan` | `true` | At `11_0`, transfer only the stencil bits that are used, see [EDRAM](#edram) |
+| `d3d11_stencil_transfer_scan` | `false` | Experimental. At `11_0`, find out which stencil bits are used before transferring them. Slower on the GTX 570, and it hung with it |
 | `d3d11_present_sync_interval` | `0` | Host presentation interval. `0` never blocks the game's rendering |
 | `d3d11_max_frame_latency` | `0` | Frames DXGI may queue. `0`: its default |
 | `d3d11_allow_variable_refresh_rate_and_tearing` | `true` | Tearing and VRR where supported |
@@ -74,7 +74,7 @@ Draws always wait for their shaders. There is no mode that skips draws while com
 
 ## EDRAM
 
-The Xbox 360 GPU renders to 10 MB of embedded memory that games address freely. Each range has an owner among host render targets. When a draw uses a range owned by another target, the contents are transferred by drawing with a shader that reinterprets the bits: between formats, color and depth, MSAA modes and pitches, including surfaces that wrap around the end. Without 8 stencil bits in one pass (`SV_StencilRef` is optional, and absent on Fermi), stencil is transferred one bit at a time. Up to eight passes are needed, but few bits are usually used: a scan of the source finds which, and the others draw nothing.
+The Xbox 360 GPU renders to 10 MB of embedded memory that games address freely. Each range has an owner among host render targets. When a draw uses a range owned by another target, the contents are transferred by drawing with a shader that reinterprets the bits: between formats, color and depth, MSAA modes and pitches, including surfaces that wrap around the end. Without 8 stencil bits in one pass (`SV_StencilRef` is optional, and absent on Fermi), stencil is transferred one bit at a time, in eight passes.
 
 Resolves run on the GPU: the source is dumped to an EDRAM buffer by compute, then copied to guest memory in its tiled layout. Nothing is read back to the CPU unless readback is enabled.
 

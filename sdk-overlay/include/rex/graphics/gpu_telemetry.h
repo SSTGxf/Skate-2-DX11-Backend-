@@ -35,6 +35,10 @@ namespace rex::graphics {
   X(kHostShaderCreationMicroseconds, "host_shader_creation_us")                   \
   X(kRenderTargetTransferDraws, "rt_transfer_draws")                              \
   X(kRenderTargetTransferTiles, "rt_transfer_tiles")                              \
+  /* Without stencil reference output: a pass for each stencil bit, and how many */ \
+  /* of them had any sample with the bit. */                                       \
+  X(kStencilPasses, "stencil_passes")                                             \
+  X(kStencilPassesUsed, "stencil_passes_used")                                    \
   X(kResolveCopies, "resolve_copies")                                             \
   X(kResolveClears, "resolve_clears")                                             \
   /* CPU to GPU, estimated from what's requested from the API - not measured */   \
@@ -198,6 +202,8 @@ class GpuTelemetry {
   // The GPU time becomes known a few frames later. It's written to the row of the
   // frame it's for.
   void SetGpuTime(uint64_t frame, double milliseconds, const GpuPhaseTimes* phases = nullptr);
+  // For counters known later as well.
+  void AddToFrame(uint64_t frame, Counter counter, uint64_t count);
   // Called on every guest swap.
   void EndFrame();
 

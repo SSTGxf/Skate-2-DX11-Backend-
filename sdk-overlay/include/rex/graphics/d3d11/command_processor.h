@@ -114,6 +114,9 @@ class D3D11CommandProcessor : public CommandProcessor {
     bool is_open_;
   };
 
+  // Returns a begun query to be ended after the draw, or null if statistics aren't recorded.
+  ID3D11Query* BeginStencilPassQuery();
+
   void CountDispatch() { telemetry_.Add(GpuTelemetry::kDispatches); }
 
   // Waits until the GPU has executed everything issued so far (for one-off
@@ -288,6 +291,9 @@ class D3D11CommandProcessor : public CommandProcessor {
     };
     std::vector<Phase> phases;
     size_t phase_count = 0;
+    // Whether each pass of stencil transfers had any effect, kept in the same way.
+    std::vector<Microsoft::WRL::ComPtr<ID3D11Query>> stencil_passes;
+    size_t stencil_pass_count = 0;
   };
   bool BeginGpuPhase(GpuTelemetry::GpuPhase phase);
   void EndGpuPhase();
