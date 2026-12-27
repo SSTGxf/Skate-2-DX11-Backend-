@@ -37,6 +37,7 @@
 #include <vector>
 
 #include <rex/cvar.h>
+#include <rex/filesystem.h>
 #include <rex/graphics/register_file.h>
 #include <rex/graphics/registers.h>
 #include <rex/graphics/xenos.h>
@@ -1686,9 +1687,7 @@ void InstallCrashReport() {
 #endif
 }
 
-}  // namespace
-
-int main(int argc, char** argv) {
+int Main(int argc, char** argv) {
   InstallCrashReport();
   std::vector<std::string> arguments(argv, argv + argc);
   // Exact data is needed in the guest memory.
@@ -1760,3 +1759,25 @@ int main(int argc, char** argv) {
   gpu.Shutdown();
   return failed_scene_count ? 1 : 0;
 }
+
+}  // namespace
+
+#ifdef _MSC_VER
+// rex::filesystem gets the path of the executable from the C runtime, which only has the
+// wide one in programs with a wide entry point.
+int wmain(int argc, wchar_t** argv) {
+  std::vector<std::string> arguments;
+  std::vector<char*> argument_pointers;
+  for (int i = 0; i < argc; ++i) {
+    arguments.push_back(rex::path_to_utf8(std::filesystem::path(argv[i])));
+  }
+  for (std::string& argument : arguments) {
+    argument_pointers.push_back(argument.data());
+  }
+  return Main(argc, argument_pointers.data());
+}
+#else
+int main(int argc, char** argv) {
+  return Main(argc, argv);
+}
+#endif
