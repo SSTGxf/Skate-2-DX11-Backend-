@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -53,6 +54,18 @@
 #include <rex/ui/presenter.h>
 #include <rex/ui/window.h>
 #include <rex/ui/windowed_app_context_sdl.h>
+
+#if REX_PLATFORM_WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+// After windows.h.
+#include <dbghelp.h>
+#endif
 
 #include "xenos_assembler.h"
 
@@ -1612,10 +1625,41 @@ int TestWindow(const std::string& backend, uint32_t frame_count) {
   return g_failure_count || result ? 1 : 0;
 }
 
-}  // namespace
+// For knowing what happened from the output of an automated run.
+void PrintStack() {
+#if REX_PLATFORM_WIN32
+  void* frames[48];
+  USHORT count = CaptureStackBackTrace(1, 48, frames, nullptr);
+  HANDLE process = GetCurrentProcess();
+  SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+  SymInitialize(process, nullptr, TRUE);
+  for (USHORT i = 0; i < count; ++i) {
+    HMODULE module = nullptr;
+    char path[MAX_PATH] = "?";
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           static_cast<const char*>(frames[i]), &module)) {
+      GetModuleFileNameA(module, path, MAX_PATH);
+    }
+    const char* name = std::strrchr(path, '\\');
+    alignas(SYMBOL_INFO) char symbol_buffer[sizeof(SYMBOL_INFO) + 512] = {};
+    auto* symbol = reinterpret_cast<SYMBOL_INFO*>(symbol_buffer);
+    symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+    symbol->MaxNameLen = 511;
+    DWORD64 displacement = 0;
+    bool has_symbol = SymFromAddr(process, DWORD64(frames[i]), &displacement, symbol);
+    std::fprintf(stderr, "  %s+0x%llX %s+0x%llX\n", name ? name + 1 : path,
+                 static_cast<unsigned long long>(uintptr_t(frames[i]) - uintptr_t(module)),
+                 has_symbol ? symbol->Name : "?", static_cast<unsigned long long>(displacement));
+  }
+#endif
+  std::fflush(stdout);
+  std::fflush(stderr);
+}
 
-int main(int argc, char** argv) {
+void InstallCrashReport() {
   std::set_terminate([] {
+    std::fprintf(stderr, "FATAL: terminated\n");
     if (std::exception_ptr exception = std::current_exception()) {
       try {
         std::rethrow_exception(exception);
@@ -1625,10 +1669,27 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "FATAL: unknown exception\n");
       }
     }
-    std::fflush(stdout);
-    std::fflush(stderr);
     std::abort();
   });
+  std::signal(SIGABRT, [](int) {
+    std::fprintf(stderr, "FATAL: aborted\n");
+    PrintStack();
+  });
+#if REX_PLATFORM_WIN32
+  SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* exception) -> LONG {
+    std::fprintf(stderr, "FATAL: exception %08lX at %p\n",
+                 exception->ExceptionRecord->ExceptionCode,
+                 exception->ExceptionRecord->ExceptionAddress);
+    PrintStack();
+    return EXCEPTION_EXECUTE_HANDLER;
+  });
+#endif
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  InstallCrashReport();
   std::vector<std::string> arguments(argv, argv + argc);
   // Exact data is needed in the guest memory.
   arguments.insert(arguments.begin() + 1,
@@ -1642,7 +1703,11 @@ int main(int argc, char** argv) {
   if (!REXCVAR_GET(test_compare).empty()) {
     return Compare(REXCVAR_GET(test_compare));
   }
-  rex::InitLogging("gpu_backend_test.log", spdlog::level::debug);
+  rex::LogConfig log_config;
+  log_config.log_file = "gpu_backend_test.log";
+  log_config.default_level = spdlog::level::debug;
+  log_config.flush_level = spdlog::level::debug;
+  rex::InitLogging(log_config);
 
   std::string backend = REXCVAR_GET(test_backend);
   std::filesystem::path output = REXCVAR_GET(test_output);

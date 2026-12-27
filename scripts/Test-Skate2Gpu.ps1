@@ -49,7 +49,7 @@ function Invoke-Test([string]$Name, [string]$Program, [string[]]$Arguments, [boo
         # Ended without reaching its own result.
         if ($process.ExitCode -notin 0, 1) {
             Write-Host '     Last output:'
-            @($text -split "`r?`n") + @(Get-Content -LiteralPath $logCopy) | Select-Object -Last 30 | ForEach-Object { Write-Host "       $_" }
+            @($text -split "`r?`n") + @(Get-Content -LiteralPath $logCopy) | Select-Object -Last 45 | ForEach-Object { Write-Host "       $_" }
         }
     }
     $rows.Add([ordered]@{ Name = $Name; Passed = $passed; Required = $Required; ExitCode = $process.ExitCode; Summary = $lines })

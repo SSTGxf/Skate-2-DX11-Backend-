@@ -2,7 +2,7 @@
 
 add_executable(gpu_backend_test backend_test.cpp)
 target_include_directories(gpu_backend_test PRIVATE ${PROJECT_SOURCE_DIR}/include)
-target_link_libraries(gpu_backend_test PRIVATE rexruntime)
+target_link_libraries(gpu_backend_test PRIVATE rexruntime $<$<BOOL:${WIN32}>:dbghelp>)
 add_dependencies(gpu_backend_test rexgpu-xenos)
 set_target_properties(gpu_backend_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY $<TARGET_FILE_DIR:rexruntime>
