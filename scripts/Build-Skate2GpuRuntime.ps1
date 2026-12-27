@@ -28,7 +28,7 @@ function Invoke-Native([string]$Program, [string[]]$Arguments) {
 
 Push-Location $sdkSource
 try {
-    Invoke-Native cmake @('--preset', 'win-amd64', '-DREXGLUE_USE_D3D12=ON', '-DREXGLUE_USE_D3D11=ON',
+    Invoke-Native cmake @('--preset', 'win-amd64', '-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG -gline-tables-only -gcodeview', '-DREXGLUE_USE_D3D12=ON', '-DREXGLUE_USE_D3D11=ON',
         '-DREXGLUE_USE_VULKAN=OFF', '-DREXGLUE_ENABLE_FIDELITYFX=OFF', '-DREXGLUE_ENABLE_TRACY=OFF',
         '-DREXGLUE_BUILD_TESTS=OFF', '-DREXGLUE_BUILD_GPU_TESTS=ON',
         '-DREXGLUE_ENABLE_PERF_COUNTERS=ON', '-DREXGLUE_ENABLE_RELEASE_PERF_COUNTERS=ON')
