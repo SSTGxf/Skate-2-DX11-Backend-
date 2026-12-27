@@ -145,6 +145,8 @@ class D3D11Presenter final : public Presenter {
     // Presents of the same guest frame as in the previous one, such as for
     // redrawing the UI.
     uint64_t repeated_guest_output = 0;
+    // Time the immediate context was not available to the command processor for.
+    uint64_t locked_microseconds = 0;
     // Guest frames replaced with newer ones before being painted.
     uint64_t replaced_guest_output = 0;
   };
@@ -153,6 +155,7 @@ class D3D11Presenter final : public Presenter {
     PresentStatistics statistics;
     statistics.submitted = stats_submitted_.load(std::memory_order_relaxed);
     statistics.displayed = stats_displayed_.load(std::memory_order_relaxed);
+    statistics.locked_microseconds = stats_locked_microseconds_.load(std::memory_order_relaxed);
     statistics.repeated_guest_output = stats_repeated_.load(std::memory_order_relaxed);
     statistics.replaced_guest_output = stats_replaced_.load(std::memory_order_relaxed);
     return statistics;
@@ -226,6 +229,10 @@ class D3D11Presenter final : public Presenter {
     SwapEffect swap_effect = SwapEffect::kFlipDiscard;
     bool swap_chain_allows_tearing = false;
     Microsoft::WRL::ComPtr<IDXGISwapChain> swap_chain;
+    // Signaled when a frame can be presented without waiting. Null if not supported.
+    HANDLE frame_latency_waitable = nullptr;
+    // Whether it has been awaited, but nothing has been presented after that yet.
+    bool frame_latency_acquired = false;
     // In D3D11 buffer 0 is always the current back buffer, for every model.
     Microsoft::WRL::ComPtr<ID3D11Texture2D> back_buffer;
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> back_buffer_rtv;
@@ -236,11 +243,23 @@ class D3D11Presenter final : public Presenter {
 
   bool InitializeSurfaceIndependent();
 
+  // Waits until presenting is likely not to block. Returns false on a timeout.
+  bool AwaitPresentQueue(uint32_t timeout_ms);
+  // Executes the command list and presents, not letting others use the immediate context
+  // between that.
+  HRESULT ExecuteAndPresent(ID3D11CommandList* command_list, UINT sync_interval,
+                            UINT present_flags);
+
   bool EnsureIntermediateTexture(IntermediateTexture& texture, uint32_t width, uint32_t height);
   bool UpdateDynamicBuffer(ID3D11DeviceContext* context, ID3D11Buffer* buffer, const void* data,
                            size_t size);
 
   const D3D11Provider& provider_;
+
+  // The immediate context has this state while presenting, so overlays hooking the
+  // presentation can't change that of the command processor. Null before Direct3D 11.1.
+  Microsoft::WRL::ComPtr<ID3D11DeviceContext1> immediate_context_1_;
+  Microsoft::WRL::ComPtr<ID3DDeviceContextState> present_context_state_;
 
   // Whether DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING is supported by DXGI (depends in
   // particular on the Windows 10 version and hardware support), primarily for
@@ -270,6 +289,7 @@ class D3D11Presenter final : public Presenter {
   std::atomic<uint64_t> stats_submitted_{0};
   std::atomic<uint64_t> stats_displayed_{0};
   std::atomic<uint64_t> stats_repeated_{0};
+  std::atomic<uint64_t> stats_locked_microseconds_{0};
   std::atomic<uint64_t> stats_replaced_{0};
 };
 

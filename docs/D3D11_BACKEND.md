@@ -96,6 +96,8 @@ Textures not used recently are evicted when the total passes the budget. What th
 
 A flip-model swap chain is used where Windows supports it, with tearing when allowed, and a blit-model one otherwise. The guest and the display are independent: the newest guest frame is shown at each presentation. Statistics count presents submitted, presents displayed, presents that repeated a guest frame, and guest frames never shown, so duplicated frames can be told from slow rendering.
 
+Overlays such as RivaTuner Statistics Server draw from inside `Present`, on the game's own Direct3D 11 context. So presenting is done under the context lock and with a separate context state. It never waits for the display there, because that would stop the game's rendering: a frame latency waitable object is awaited before, without a lock. `present_locked_us` in the statistics is the time the lock was held.
+
 ## Credits
 
 The backend is derived from the Direct3D 11 backend of [ShiftGlue](https://github.com/arcanite24/shiftglue-sdk) by Brandon G. Neri (BSD), which is based on the ReXGlue and Xenia Direct3D 12 backend. From it come the device, presenter and UI drawer, and the base of the command processor, shader handling, textures, guest memory and index processing.

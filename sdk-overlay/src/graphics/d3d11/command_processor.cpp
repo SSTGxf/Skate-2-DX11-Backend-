@@ -1288,6 +1288,7 @@ void D3D11CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
   telemetry_.Set(GpuTelemetry::kPresentsDisplayed, present_statistics.displayed);
   telemetry_.Set(GpuTelemetry::kPresentsRepeated, present_statistics.repeated_guest_output);
   telemetry_.Set(GpuTelemetry::kGuestFramesReplaced, present_statistics.replaced_guest_output);
+  telemetry_.Set(GpuTelemetry::kPresentLockedMicroseconds, present_statistics.locked_microseconds);
   telemetry_.EndFrame();
 }
 

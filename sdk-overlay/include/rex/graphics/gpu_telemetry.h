@@ -70,7 +70,8 @@ namespace rex::graphics {
   X(kPresentsSubmitted, "presents_submitted")                       \
   X(kPresentsDisplayed, "presents_displayed")                       \
   X(kPresentsRepeated, "presents_of_repeated_guest_frames")         \
-  X(kGuestFramesReplaced, "guest_frames_never_presented")
+  X(kGuestFramesReplaced, "guest_frames_never_presented")           \
+  X(kPresentLockedMicroseconds, "present_locked_us")
 
 // Frame times are measured between guest swaps on the GPU commands thread, so
 // this is the rate of new guest frames, not of presents.

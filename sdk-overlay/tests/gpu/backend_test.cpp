@@ -20,6 +20,7 @@
  */
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <csignal>
@@ -65,7 +66,10 @@
 #endif
 #include <windows.h>
 // After windows.h.
+#include <d3d11.h>
 #include <dbghelp.h>
+#include <dxgi1_3.h>
+#include <wrl/client.h>
 #endif
 
 #include "xenos_assembler.h"
@@ -74,6 +78,8 @@ REXCVAR_DEFINE_STRING(test_backend, "d3d11", "Test", "Backend to test");
 REXCVAR_DEFINE_STRING(test_output, "", "Test", "Directory for the results");
 REXCVAR_DEFINE_STRING(test_compare, "", "Test", "Two directories to compare");
 REXCVAR_DEFINE_INT32(test_window, 0, "Test", "Present this many frames to a window instead");
+REXCVAR_DEFINE_BOOL(test_overlay, false, "Test",
+                    "With test_window, draw like overlays hooking IDXGISwapChain::Present do");
 REXCVAR_DEFINE_STRING(test_shader_storage, "", "Test", "Directory for the persistent shader storage");
 REXCVAR_DEFINE_STRING(test_filter, "", "Test", "Only run the scenes containing this in the name");
 
@@ -1373,6 +1379,35 @@ Outputs SceneSwap(Gpu& gpu) {
   return {front_buffer};
 }
 
+// A grid with every cell in a separate draw, so that anything lost can be noticed.
+Outputs SceneManyDraws(Gpu& gpu) {
+  constexpr uint32_t kCells = 32;
+  static_assert(kSize % kCells == 0);
+  BeginScene(gpu);
+  auto cell_color = [](uint32_t x, uint32_t y) {
+    return std::array<float, 4>{(x * 8) / 255.0f, (y * 8) / 255.0f, 1.0f, 1.0f};
+  };
+  for (uint32_t i = 0; i < kCells * kCells; ++i) {
+    uint32_t x = i % kCells, y = i / kCells;
+    // Alternating a state too.
+    gpu.SetDepthControl((i & 1) != 0, (i & 1) != 0, xenos::CompareFunction::kLessEqual);
+    float left = float(x) * 2.0f / kCells - 1.0f, top = 1.0f - float(y) * 2.0f / kCells;
+    DrawVertices(gpu, PrimitiveType::kRectangleList,
+                 SolidRectangle(left, top, left + 2.0f / kCells, top - 2.0f / kCells, 0.5f,
+                                cell_color(x, y)));
+  }
+  Output color = ResolveColor(gpu);
+  gpu.Submit();
+  uint32_t wrong = 0;
+  for (uint32_t i = 0; i < kCells * kCells; ++i) {
+    uint32_t x = i % kCells, y = i / kCells, cell = kSize / kCells;
+    uint32_t expected = 0xFFFF0000 | (x * 8) | ((y * 8) << 8);
+    wrong += ReadPixel(gpu, color, x * cell + cell / 2, y * cell + cell / 2) != expected;
+  }
+  CHECK_SCENE(!wrong, "%u of %u draws are missing or wrong", wrong, kCells * kCells);
+  return {color};
+}
+
 struct Scene {
   const char* name;
   std::function<Outputs(Gpu&)> function;
@@ -1505,6 +1540,7 @@ const Scene kScenes[] = {
      0.0},
     {"memexport_pixel", ScenePixelMemExport, 0, 0.0},
     {"memexport_to_vertices", SceneMemExportToVertices, 0, 0.0},
+    {"many_draws", SceneManyDraws, 1, 0.0},
     {"swap", SceneSwap, 1, 0.0},
 };
 
@@ -1568,6 +1604,136 @@ int Compare(const std::string& directories) {
   return failure_count ? 1 : 0;
 }
 
+#if REX_PLATFORM_WIN32
+// Overlays such as RivaTuner Statistics Server replace IDXGISwapChain::Present, and draw with
+// the immediate context of the application, restoring its state afterwards. If the
+// application draws from another thread at that time, both get broken.
+namespace overlay {
+
+using PresentFunction = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+PresentFunction original_present = nullptr;
+std::atomic<uint32_t> present_count = 0;
+Microsoft::WRL::ComPtr<ID3D11Buffer> vertex_buffer;
+Microsoft::WRL::ComPtr<ID3D11RasterizerState> rasterizer_state;
+Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depth_stencil_state;
+
+HRESULT STDMETHODCALLTYPE Present(IDXGISwapChain* swap_chain, UINT sync_interval, UINT flags) {
+  Microsoft::WRL::ComPtr<ID3D11Device> device;
+  if (SUCCEEDED(swap_chain->GetDevice(IID_PPV_ARGS(&device)))) {
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    device->GetImmediateContext(&context);
+    if (!vertex_buffer) {
+      D3D11_BUFFER_DESC buffer_desc = {4096, D3D11_USAGE_DEFAULT, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0};
+      device->CreateBuffer(&buffer_desc, nullptr, &vertex_buffer);
+      D3D11_RASTERIZER_DESC rasterizer_desc = {};
+      rasterizer_desc.FillMode = D3D11_FILL_SOLID;
+      rasterizer_desc.CullMode = D3D11_CULL_NONE;
+      rasterizer_desc.ScissorEnable = TRUE;
+      device->CreateRasterizerState(&rasterizer_desc, &rasterizer_state);
+      D3D11_DEPTH_STENCIL_DESC depth_stencil_desc = {};
+      device->CreateDepthStencilState(&depth_stencil_desc, &depth_stencil_state);
+    }
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> back_buffer;
+    swap_chain->GetBuffer(0, IID_PPV_ARGS(&back_buffer));
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> back_buffer_rtv;
+    device->CreateRenderTargetView(back_buffer.Get(), nullptr, &back_buffer_rtv);
+    // Many short batches, for the application to have the time to do something meanwhile.
+    for (uint32_t i = 0; i < 50; ++i) {
+      ID3D11RenderTargetView* old_rtvs[4] = {};
+      Microsoft::WRL::ComPtr<ID3D11DepthStencilView> old_dsv;
+      context->OMGetRenderTargets(4, old_rtvs, &old_dsv);
+      Microsoft::WRL::ComPtr<ID3D11RasterizerState> old_rasterizer_state;
+      context->RSGetState(&old_rasterizer_state);
+      Microsoft::WRL::ComPtr<ID3D11DepthStencilState> old_depth_stencil_state;
+      UINT old_stencil_ref = 0;
+      context->OMGetDepthStencilState(&old_depth_stencil_state, &old_stencil_ref);
+      Microsoft::WRL::ComPtr<ID3D11Buffer> old_vertex_buffer;
+      UINT old_stride = 0, old_offset = 0;
+      context->IAGetVertexBuffers(0, 1, &old_vertex_buffer, &old_stride, &old_offset);
+      D3D11_RECT old_scissors[16];
+      UINT old_scissor_count = 16;
+      context->RSGetScissorRects(&old_scissor_count, old_scissors);
+
+      const UINT stride = 16, offset = 0;
+      const D3D11_RECT scissor = {0, 0, 1, 1};
+      context->OMSetRenderTargets(1, back_buffer_rtv.GetAddressOf(), nullptr);
+      context->RSSetState(rasterizer_state.Get());
+      context->OMSetDepthStencilState(depth_stencil_state.Get(), 0);
+      context->IASetVertexBuffers(0, 1, vertex_buffer.GetAddressOf(), &stride, &offset);
+      context->RSSetScissorRects(1, &scissor);
+      std::this_thread::yield();
+
+      context->OMSetRenderTargets(4, old_rtvs, old_dsv.Get());
+      for (ID3D11RenderTargetView* rtv : old_rtvs) {
+        if (rtv) {
+          rtv->Release();
+        }
+      }
+      context->RSSetState(old_rasterizer_state.Get());
+      context->OMSetDepthStencilState(old_depth_stencil_state.Get(), old_stencil_ref);
+      context->IASetVertexBuffers(0, 1, old_vertex_buffer.GetAddressOf(), &old_stride,
+                                  &old_offset);
+      context->RSSetScissorRects(old_scissor_count, old_scissors);
+    }
+  }
+  ++present_count;
+  return original_present(swap_chain, sync_interval, flags);
+}
+
+// The method table is shared by all swap chains, so it's taken from a temporary one.
+bool Install() {
+  HMODULE library = LoadLibraryW(L"d3d11.dll");
+  auto create = library ? reinterpret_cast<PFN_D3D11_CREATE_DEVICE_AND_SWAP_CHAIN>(
+                              reinterpret_cast<void*>(
+                                  GetProcAddress(library, "D3D11CreateDeviceAndSwapChain")))
+                        : nullptr;
+  HWND window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 16, 16, nullptr, nullptr,
+                                nullptr, nullptr);
+  if (!create || !window) {
+    return false;
+  }
+  DXGI_SWAP_CHAIN_DESC desc = {};
+  desc.BufferDesc.Width = desc.BufferDesc.Height = 16;
+  desc.BufferDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+  desc.SampleDesc.Count = 1;
+  desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+  desc.BufferCount = 2;
+  desc.OutputWindow = window;
+  desc.Windowed = TRUE;
+  desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+  Microsoft::WRL::ComPtr<IDXGISwapChain> swap_chain;
+  Microsoft::WRL::ComPtr<ID3D11Device> device;
+  bool is_installed = false;
+  for (D3D_DRIVER_TYPE type : {D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP}) {
+    if (FAILED(create(nullptr, type, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &desc, &swap_chain,
+                      &device, nullptr, nullptr))) {
+      continue;
+    }
+    void** present = &(*reinterpret_cast<void***>(swap_chain.Get()))[8];
+    DWORD old_protection;
+    if (VirtualProtect(present, sizeof(void*), PAGE_EXECUTE_READWRITE, &old_protection)) {
+      original_present = reinterpret_cast<PresentFunction>(*present);
+      *present = reinterpret_cast<void*>(&Present);
+      VirtualProtect(present, sizeof(void*), old_protection, &old_protection);
+      is_installed = true;
+    }
+    break;
+  }
+  swap_chain.Reset();
+  device.Reset();
+  DestroyWindow(window);
+  return is_installed;
+}
+
+void Release() {
+  vertex_buffer.Reset();
+  rasterizer_state.Reset();
+  depth_stencil_state.Reset();
+}
+
+}  // namespace overlay
+#endif
+
 // Presents frames from a thread like the guest does, while changing the size of the
 // window, with a dialog on top.
 int TestWindow(const std::string& backend, uint32_t frame_count) {
@@ -1581,6 +1747,12 @@ int TestWindow(const std::string& backend, uint32_t frame_count) {
     std::printf("Failed to initialize the %s backend\n", backend.c_str());
     return 2;
   }
+#if REX_PLATFORM_WIN32
+  if (REXCVAR_GET(test_overlay) && !overlay::Install()) {
+    std::printf("Failed to install the test overlay\n");
+    return 2;
+  }
+#endif
   int result = 2;
   {
     std::unique_ptr<ui::Window> window =
@@ -1607,6 +1779,9 @@ int TestWindow(const std::string& backend, uint32_t frame_count) {
       g_scene = "window";
       auto start = std::chrono::steady_clock::now();
       for (uint32_t i = 0; i < frame_count; ++i) {
+        if (REXCVAR_GET(test_overlay)) {
+          SceneManyDraws(gpu);
+        }
         SceneSwap(gpu);
         if (i == frame_count / 4) {
           app_context.CallInUIThreadSynchronous([&]() { window->SetFullscreen(true); });
@@ -1628,6 +1803,16 @@ int TestWindow(const std::string& backend, uint32_t frame_count) {
     imgui_drawer.reset();
     immediate_drawer.reset();
   }
+#if REX_PLATFORM_WIN32
+  if (REXCVAR_GET(test_overlay)) {
+    uint32_t count = overlay::present_count;
+    std::printf("%u presents with the overlay, %d differences\n", count, g_failure_count);
+    if (!count) {
+      ++g_failure_count;
+    }
+    overlay::Release();
+  }
+#endif
   gpu.Shutdown();
   std::printf("%s: window test %s\n", backend.c_str(), g_failure_count || result ? "FAILED" : "passed");
   return g_failure_count || result ? 1 : 0;

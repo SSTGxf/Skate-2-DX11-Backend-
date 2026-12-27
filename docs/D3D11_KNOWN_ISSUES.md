@@ -12,6 +12,13 @@ For the port in general, see [known issues](KNOWN_ISSUES.md).
 | GPU reset or driver crash | Detected and reported, but never provoked in a test |
 | Adaptive tessellation | Implemented, but only the discrete and continuous modes have tests |
 
+## Found in the first run of the game (RX 5700 XT, 27 December 2026)
+
+| Problem | State |
+| --- | --- |
+| Corrupted picture with an overlay running: beams, missing objects | Fixed and covered by a test. Not confirmed in the game yet |
+| 2 to 3 FPS | The presentation blocked the rendering. Changed, not confirmed in the game yet |
+
 ## Unsupported
 
 | What | What happens |

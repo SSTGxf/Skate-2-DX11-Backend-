@@ -462,6 +462,34 @@ index fa2ef605..6bcbe1e3 100644
  #if REX_HAS_VULKAN
  REXCVAR_DECLARE(bool, vulkan_log_debug_messages);
  REXCVAR_DECLARE(bool, vulkan_allow_present_mode_immediate);
+diff --git a/include/rex/ui/presenter.h b/include/rex/ui/presenter.h
+index afb4a30b..299b42ff 100644
+--- a/include/rex/ui/presenter.h
++++ b/include/rex/ui/presenter.h
+@@ -384,6 +384,9 @@ class Presenter {
+     kNotPresentedConnectionOutdated,
+     kGpuLostExternally,
+     kGpuLostResponsible,
++    // The queue of the frames to display is full. If painting from the guest output thread,
++    // the UI thread will be asked to paint, so the guest is not delayed.
++    kNotPresentedBusy,
+   };
+ 
+   enum class SurfacePaintConnectResult {
+@@ -992,6 +995,13 @@ class Presenter {
+   // deferred and be handled by the tail of PaintFromUIThread for consistency
+   // with what PaintFromUIThread does internally.
+   bool is_in_ui_thread_paint_ = false;
++
++ protected:
++  // Set while the guest output thread is painting, for the use by the implementation while
++  // it's painting.
++  bool is_painting_from_guest_output_thread_ = false;
++
++ private:
+   bool request_guest_output_paint_after_current_ui_thread_paint_;
+   bool request_ui_paint_after_current_ui_thread_paint_;
+ 
 diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
 index 1ddafd08..d12aae3a 100644
 --- a/src/core/CMakeLists.txt
@@ -1251,3 +1279,21 @@ index 5bd3dc55..9435e9b2 100644
  add_library(rexui OBJECT ${REXUI_SOURCES})
  add_library(rex::ui ALIAS rexui)
  
+diff --git a/src/ui/presenter.cpp b/src/ui/presenter.cpp
+index 7360ed98..48479704 100644
+--- a/src/ui/presenter.cpp
++++ b/src/ui/presenter.cpp
+@@ -628,7 +628,13 @@ bool Presenter::RefreshGuestOutput(
+       case PaintMode::kGuestOutputThreadImmediately:
+         // Both painting and window paint requesting are accessible.
+         if (surface_paint_connection_state_ == SurfacePaintConnectionState::kConnectedPaintable) {
++          is_painting_from_guest_output_thread_ = true;
+           paint_result = PaintAndPresent(false);
++          is_painting_from_guest_output_thread_ = false;
++          if (paint_result == PaintResult::kNotPresentedBusy) {
++            // Let the UI thread wait instead of the guest. It will take the latest frame.
++            RequestPaintOrConnectionRecoveryViaWindow(true);
++          }
+           if (surface_paint_connection_state_ == SurfacePaintConnectionState::kConnectedOutdated) {
+             RequestPaintOrConnectionRecoveryViaWindow(true);
+           }

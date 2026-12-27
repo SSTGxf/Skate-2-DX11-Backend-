@@ -4,13 +4,13 @@
 
 | Environment | Test | Result |
 | --- | --- | --- |
-| Windows Server 2022, Direct3D 11 on WARP, feature level 11_0 | 41 scenes at 1× and 2× | All pass, and the debug layer reports nothing |
-| Same, `d3d11_feature_level=max` | 41 scenes at 1× and 2× | All pass |
+| Windows Server 2022, Direct3D 11 on WARP, feature level 11_0 | 42 scenes at 1× and 2× | All pass, and the debug layer reports nothing |
+| Same, `d3d11_feature_level=max` | 42 scenes at 1× and 2× | All pass |
 | Same | Direct3D 11 against Direct3D 12 `rtv`, 1× | No difference beyond the tolerance |
 | Same | Shader storage, 1 MB memory budget, window and fullscreen, missing adapter | All pass |
 | Same | Exports against the released v0.1.1 runtime, imports of its `skate2.exe` | None removed, all satisfied |
 | Same | Package installation and restoration, launchers | All pass |
-| Linux, Wine with DXVK on a software Vulkan driver | 41 scenes at 1×, 2×, 3× and 4× | All pass |
+| Linux, Wine with DXVK on a software Vulkan driver | 42 scenes at 1×, 2×, 3× and 4× | All pass |
 | Same | Direct3D 11 against Direct3D 12 `rtv`, 1× | Identical bytes |
 | Same | Direct3D 12 before and after this change, `rtv` and `rov`, 37 scenes | Identical images and shader bytecode |
 
@@ -22,7 +22,7 @@ No result here is from a physical GPU or from the game.
 
 ## What the synthetic tests do
 
-`gpu_backend_test` sends Xbox 360 GPU commands and shaders to the real plugin and checks the guest memory afterwards. It has 41 scenes: clears, primitives, indices, depth and stencil, blending, multiple targets, EDRAM aliasing between formats, wraparound, 2x and 4x MSAA, render to texture, 12 texture formats, tessellation, occlusion queries, vertex coherency, memory export and swaps. It can write the results to files, and compare those of two backends byte by byte.
+`gpu_backend_test` sends Xbox 360 GPU commands and shaders to the real plugin and checks the guest memory afterwards. It has 42 scenes: clears, primitives, indices, depth and stencil, blending, multiple targets, EDRAM aliasing between formats, wraparound, 2x and 4x MSAA, render to texture, 12 texture formats, tessellation, occlusion queries, vertex coherency, memory export and swaps. It can write the results to files, and compare those of two backends byte by byte.
 
 `d3d11_unit_test` covers the shader storage (every byte damaged in turn, and truncation), statistics, bytecode conversion and scaled memory.
 

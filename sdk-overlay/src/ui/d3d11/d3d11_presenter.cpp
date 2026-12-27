@@ -8,10 +8,14 @@
  */
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <memory>
+#include <thread>
 #include <utility>
 #include <vector>
+
+#include <fmt/format.h>
 
 #include <rex/assert.h>
 #include <rex/cvar.h>
@@ -260,9 +264,18 @@ D3D11Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
           // refresh rate.
           swap_chain_desc.Flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
         }
+        if (is_flip) {
+          // Windows 8.1. See AwaitPresentQueue.
+          swap_chain_desc.Flags |= DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+        }
         Microsoft::WRL::ComPtr<IDXGISwapChain1> swap_chain_1;
         HRESULT create_result = dxgi_factory2->CreateSwapChainForHwnd(
             device, surface_hwnd, &swap_chain_desc, nullptr, nullptr, &swap_chain_1);
+        if (FAILED(create_result) && is_flip) {
+          swap_chain_desc.Flags &= ~UINT(DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT);
+          create_result = dxgi_factory2->CreateSwapChainForHwnd(
+              device, surface_hwnd, &swap_chain_desc, nullptr, nullptr, &swap_chain_1);
+        }
         if (SUCCEEDED(create_result)) {
           swap_chain = swap_chain_1;
           swap_effect = attempt;
@@ -303,6 +316,14 @@ D3D11Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
     paint_context_.swap_chain = swap_chain;
     paint_context_.swap_effect = swap_effect;
     paint_context_.swap_chain_flags = swap_chain_flags;
+    if (swap_chain_flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) {
+      Microsoft::WRL::ComPtr<IDXGISwapChain2> swap_chain_2;
+      if (SUCCEEDED(swap_chain.As(&swap_chain_2))) {
+        int32_t max_frame_latency = REXCVAR_GET(d3d11_max_frame_latency);
+        swap_chain_2->SetMaximumFrameLatency(max_frame_latency > 0 ? UINT(max_frame_latency) : 2);
+        paint_context_.frame_latency_waitable = swap_chain_2->GetFrameLatencyWaitableObject();
+      }
+    }
     paint_context_.swap_chain_allows_tearing =
         (swap_chain_flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) != 0;
     paint_context_.swap_chain_width = new_swap_chain_width;
@@ -318,7 +339,8 @@ D3D11Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
                                                    "DISCARD (blt)"};
     REXLOG_INFO("D3D11Presenter: {}x{} {} swap chain{}", new_swap_chain_width,
                 new_swap_chain_height, kSwapEffectNames[size_t(swap_effect)],
-                paint_context_.swap_chain_allows_tearing ? " with tearing" : "");
+                fmt::format("{}{}", paint_context_.swap_chain_allows_tearing ? " with tearing" : "",
+                            paint_context_.frame_latency_waitable ? ", awaitable" : ""));
   }
 
   // The back buffer RTV.
@@ -348,6 +370,11 @@ void D3D11Presenter::PaintContext::DestroySwapChain(ID3D11DeviceContext* immedia
   }
   back_buffer_rtv.Reset();
   back_buffer.Reset();
+  if (frame_latency_waitable) {
+    CloseHandle(frame_latency_waitable);
+    frame_latency_waitable = nullptr;
+  }
+  frame_latency_acquired = false;
   swap_chain.Reset();
   swap_chain_flags = 0;
   swap_chain_allows_tearing = false;
@@ -478,11 +505,70 @@ bool D3D11Presenter::UpdateDynamicBuffer(ID3D11DeviceContext* context, ID3D11Buf
   return true;
 }
 
+bool D3D11Presenter::AwaitPresentQueue(uint32_t timeout_ms) {
+  // Present waits for a place in the queue inside the lock of the device, which stops the
+  // command processor (at a few frames per second in the worst case, when presenting is
+  // continuous). So the waiting is done here, without any lock.
+  if (!paint_context_.frame_latency_waitable || paint_context_.frame_latency_acquired) {
+    return true;
+  }
+  paint_context_.frame_latency_acquired =
+      WaitForSingleObjectEx(paint_context_.frame_latency_waitable, timeout_ms, FALSE) ==
+      WAIT_OBJECT_0;
+  return paint_context_.frame_latency_acquired;
+}
+
+HRESULT D3D11Presenter::ExecuteAndPresent(ID3D11CommandList* command_list, UINT sync_interval,
+                                          UINT present_flags) {
+  ID3D11DeviceContext* context = provider_.GetImmediateContext();
+  const auto start = std::chrono::steady_clock::now();
+  while (true) {
+    HRESULT result;
+    {
+      // Overlays (such as RivaTuner Statistics Server) draw with the immediate context from
+      // inside of Present, changing and restoring its state in many calls. The command
+      // processor must not do anything between them.
+      D3D11Provider::ContextLock context_lock = provider_.LockImmediateContext();
+      const auto lock_start = std::chrono::steady_clock::now();
+      Microsoft::WRL::ComPtr<ID3DDeviceContextState> command_processor_state;
+      if (present_context_state_) {
+        immediate_context_1_->SwapDeviceContextState(present_context_state_.Get(),
+                                                     &command_processor_state);
+      }
+      if (command_list) {
+        context->ExecuteCommandList(command_list, TRUE);
+        command_list = nullptr;
+      }
+      result = paint_context_.swap_chain->Present(sync_interval,
+                                                  present_flags | DXGI_PRESENT_DO_NOT_WAIT);
+      if (command_processor_state) {
+        immediate_context_1_->SwapDeviceContextState(command_processor_state.Get(), nullptr);
+      }
+      stats_locked_microseconds_.fetch_add(
+          uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
+                       std::chrono::steady_clock::now() - lock_start)
+                       .count()),
+          std::memory_order_relaxed);
+    }
+    if (result != DXGI_ERROR_WAS_STILL_DRAWING ||
+        std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(100)) {
+      return result;
+    }
+    // The queue is still full, let the command processor work.
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+}
+
 Presenter::PaintResult D3D11Presenter::PaintAndPresentImpl(bool execute_ui_drawers) {
   ID3D11DeviceContext* context = paint_context_.deferred_context.Get();
   ID3D11RenderTargetView* back_buffer_rtv = paint_context_.back_buffer_rtv.Get();
   if (!paint_context_.swap_chain || !back_buffer_rtv) {
     return PaintResult::kNotPresentedConnectionOutdated;
+  }
+  // The rendering of the guest must not depend on when the display can take a frame.
+  if (!AwaitPresentQueue(is_painting_from_guest_output_thread_ ? 0 : 100) &&
+      is_painting_from_guest_output_thread_) {
+    return PaintResult::kNotPresentedBusy;
   }
   const float kBackBufferClearColor[] = {0.0f, 0.0f, 0.0f, 1.0f};
   bool back_buffer_cleared = false;
@@ -703,16 +789,12 @@ Presenter::PaintResult D3D11Presenter::PaintAndPresentImpl(bool execute_ui_drawe
     }
     return PaintResult::kNotPresented;
   }
-  provider_.GetImmediateContext()->ExecuteCommandList(command_list.Get(), TRUE);
-  command_list.Reset();
-
   // Present as soon as possible, without waiting for vsync (the host refresh
   // rate may be something like 144 Hz, which is not a multiple of the common
   // 30 Hz or 60 Hz guest refresh rate), and allowing dropping outdated queued
   // frames for lower latency. Tearing (and variable refresh rate in
   // borderless fullscreen) only while vsync is off, as the Vulkan presenter
-  // leaves out its tearing modes with vsync on. Not under the context lock:
-  // Present may block on the frame queue, and it takes the device lock itself.
+  // leaves out its tearing modes with vsync on.
   UINT present_flags = DXGI_PRESENT_RESTART;
   if (paint_context_.swap_chain_allows_tearing && !IsVsyncRequested()) {
     present_flags |= DXGI_PRESENT_ALLOW_TEARING;
@@ -721,7 +803,8 @@ Presenter::PaintResult D3D11Presenter::PaintAndPresentImpl(bool execute_ui_drawe
   if (sync_interval) {
     present_flags = 0;
   }
-  HRESULT present_result = paint_context_.swap_chain->Present(sync_interval, present_flags);
+  HRESULT present_result = ExecuteAndPresent(command_list.Get(), sync_interval, present_flags);
+  command_list.Reset();
   if (present_result == DXGI_ERROR_DEVICE_REMOVED || present_result == DXGI_ERROR_DEVICE_RESET) {
     REXLOG_ERROR("D3D11 present failed: HRESULT 0x{:08X}, device removal reason 0x{:08X}",
                  static_cast<unsigned>(present_result),
@@ -737,9 +820,13 @@ Presenter::PaintResult D3D11Presenter::PaintAndPresentImpl(bool execute_ui_drawe
     default:
       break;
   }
+  if (present_result == DXGI_ERROR_WAS_STILL_DRAWING) {
+    return PaintResult::kNotPresentedBusy;
+  }
   if (FAILED(present_result)) {
     return PaintResult::kNotPresented;
   }
+  paint_context_.frame_latency_acquired = false;
   stats_submitted_.fetch_add(1, std::memory_order_relaxed);
   if (guest_output_sequence) {
     if (guest_output_sequence == last_painted_guest_output_sequence_) {
@@ -783,6 +870,18 @@ bool D3D11Presenter::InitializeSurfaceIndependent() {
   }
 
   ID3D11Device* device = provider_.GetDevice();
+
+  Microsoft::WRL::ComPtr<ID3D11Device1> device_1;
+  const D3D_FEATURE_LEVEL feature_level = provider_.GetFeatureLevel();
+  if (FAILED(device->QueryInterface(IID_PPV_ARGS(&device_1))) ||
+      FAILED(provider_.GetImmediateContext()->QueryInterface(
+          IID_PPV_ARGS(&immediate_context_1_))) ||
+      FAILED(device_1->CreateDeviceContextState(0, &feature_level, 1, D3D11_SDK_VERSION,
+                                                __uuidof(ID3D11Device1), nullptr,
+                                                &present_context_state_))) {
+    present_context_state_.Reset();
+    REXLOG_INFO("D3D11Presenter: no separate context state for presenting");
+  }
 
   // Guest output painting shaders.
   if (FAILED(device->CreateVertexShader(shaders::guest_output_triangle_strip_rect_vs,

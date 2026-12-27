@@ -98,6 +98,8 @@ Write-Host ("{0} d3d11-storage-used" -f $(if ($storagePassed) { 'PASS' } else { 
 # With the least memory: everything not needed for a frame is evicted.
 Invoke-Test 'd3d11-memory-budget' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_memory_budget_mb=1')
 Invoke-Test 'd3d11-window' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=120')
+# Overlays draw from inside of Present, which must not affect what the game draws.
+Invoke-Test 'd3d11-overlay' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=40', '--test_overlay=true')
 # An adapter that doesn't exist must be an error, not a switch to another adapter or API.
 Invoke-Test 'd3d11-no-fallback' 'gpu_backend_test.exe' @('--test_backend=d3d11', '--d3d11_adapter=31') $false
 $noFallback = $rows[$rows.Count - 1]
