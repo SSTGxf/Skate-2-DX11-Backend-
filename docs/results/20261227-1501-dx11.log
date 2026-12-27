@@ -1,0 +1,152 @@
+[2026-12-27 15:01:19.423] [info] [core] [t26504] Automatic high-performance GPU selection: DXGI adapter 0
+[2026-12-27 15:01:19.423] [info] [core] [t26504] Skate 2 frame-rate mode: unlimited (guest refresh 60.000000 Hz; clocks unchanged)
+[2026-12-27 15:01:19.423] [warning] [core] [t26504] Skate 2 mode unlimited is experimental: higher-rate simulation, replay, animation and audio timing remain under validation.
+[2026-12-27 15:01:20.147] [info] [sys] [t26504] GPU plugin 'xenos': graphics backend 'd3d11'
+[2026-12-27 15:01:20.163] [info] [gpu] [t26504] DXGI adapter: AMD Radeon RX 5700 XT (vendor 0x1002, device 0x731F)
+[2026-12-27 15:01:20.201] [info] [gpu] [t26504] Direct3D 11 device:
+* Feature level: 11_0 (compatibility mode, no optional features used)
+* Driver: 32.0.21045.35002
+* Dedicated video memory: 8151 MB
+* Stencil reference output from pixel shaders: no
+* Debug layer: no
+* Driver command lists: no (emulated)
+* Driver concurrent creates: yes
+* R10G10B10A2_UNORM typed UAV store: yes
+* DXGI 1.2 factory: yes
+[2026-12-27 15:01:20.272] [info] [core] [t26504] D3D11Presenter: 1680x1050 FLIP_DISCARD swap chain with tearing, awaitable
+[2026-12-27 15:01:20.273] [info] [sys] [t26504] Guest memory arena mapped: virtual base 0x0000000200000000, physical base 0x0000000300000000
+[2026-12-27 15:01:20.321] [info] [core] [t26504] Function table initialized for module: code=82310000-82D09958, image=82000000-82F10000
+[2026-12-27 15:01:20.325] [info] [gpu] [t35520] D3D11RenderTargetCache: host render targets, 2x2 resolution scale, native 2x MSAA, stencil transfers in eight passes
+[2026-12-27 15:01:20.429] [warning] [core] [t26504] SDL GameControllerDB: file 'gamecontrollerdb.txt' does not exist.
+[2026-12-27 15:01:20.429] [info] [core] [t26504] SDL input driver initialized successfully
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting async_shader_compilation=false
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting readback_resolve=none
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting readback_memexport=true
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting readback_memexport_fast=true
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting clear_memory_page_state=true
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting render_target_path_d3d12=rov
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting vsync=true
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting video_mode_refresh_rate=60.000000
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting d3d12_present_idleclean_sync=true
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting skate2_frame_rate=unlimited
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting resolution_scale=1
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting draw_resolution_scale_x=2
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Graphics setting draw_resolution_scale_y=2
+[2026-12-27 15:01:20.574] [info] [core] [t26504] Initializing shader storage for title 4541087F...
+[2026-12-27 15:01:20.577] [info] [gpu] [t35520] D3D11 shader storage: made for a different version or configuration, cleared
+[2026-12-27 15:01:20.677] [warning] [krnl] [t26452] [NtCreateFile] FAILED: path='d:\data\audio\french\' -> 0xc000000f
+[2026-12-27 15:01:20.677] [warning] [fs] [t26452] VFS: 'dlcbig:\data\audio\french\' -> [no device]
+[2026-12-27 15:01:20.677] [error] [fs] [t26452] ResolvePath(dlcbig:\data\audio\french\) failed - device not found
+[2026-12-27 15:01:20.677] [info] [gpu] [t26452] SetInterruptCallback(823A67B8, 40002980)
+[2026-12-27 15:01:20.749] [info] [core] [t26452] SDL OnControllerDeviceAdded: "Xbox One Controller", JoystickType(1), GameControllerType(3), VendorID(0x045E), ProductID(0x02FF)
+[2026-12-27 15:01:20.749] [info] [core] [t26452] SDL OnControllerDeviceAdded: connection order 0, device 1.
+[2026-12-27 15:01:20.836] [warning] [krnl] [t26452] IoDismountVolumeByFileHandle(0xf800020c) - stub
+[2026-12-27 15:01:20.836] [warning] [krnl] [t26452] IoDismountVolumeByFileHandle(0xf800020c) - stub
+[2026-12-27 15:01:21.352] [info] [apu] [t32316] audio endpoint '(removed)': 2 ch, 48000 Hz, format 0x8120; submitting 2 ch
+[2026-12-27 15:01:21.352] [info] [apu] [t32316] audio output routing: follows system default
+[2026-12-27 15:01:21.372] [warning] [krnl] [t32316] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 15:01:21.477] [warning] [krnl] [t32316] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 15:01:31.878] [warning] [krnl] [t26452] [NtCreateFile] FAILED: path='d:\data\content\recipe\createacharacter\' -> 0xc000000f
+[2026-12-27 15:01:31.902] [warning] [krnl] [t34960] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\button_item2.rx2' -> 0xc000000f
+[2026-12-27 15:01:31.903] [warning] [krnl] [t34960] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\button_menu.rx2' -> 0xc000000f
+[2026-12-27 15:01:48.177] [warning] [krnl] [t32316] [NtCreateFile] FAILED: path='d:\data\content\global_locators\' -> 0xc000000f
+[2026-12-27 15:01:51.530] [warning] [krnl] [t27060] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 15:01:51.661] [warning] [krnl] [t27060] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 15:01:51.903] [warning] [krnl] [t26452] [NtCreateFile] FAILED: path='d:\data\fe\languages\english\' -> 0xc000000f
+[2026-12-27 15:01:51.954] [warning] [krnl] [t26452] [NtCreateFile] FAILED: path='d:\data\fe\subtitles\' -> 0xc000000f
+[2026-12-27 15:01:51.987] [warning] [krnl] [t26452] [NtCreateFile] FAILED: path='d:\data\content\global_locators\' -> 0xc000000f
+[2026-12-27 15:01:54.924] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\DELETE.I' -> 0xc000000f
+[2026-12-27 15:01:54.924] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\DELETE.H' -> 0xc000000f
+[2026-12-27 15:01:54.926] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\DELETE.B' -> 0xc000000f
+[2026-12-27 15:01:54.928] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\DELETE2.P' -> 0xc000000f
+[2026-12-27 15:01:54.954] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\DELETE.P' -> 0xc000000f
+[2026-12-27 15:01:54.979] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\INDEX' -> 0xc000000f
+[2026-12-27 15:01:54.979] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1.H' -> 0xc000000f
+[2026-12-27 15:01:54.980] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\2.H' -> 0xc000000f
+[2026-12-27 15:01:54.981] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\3.H' -> 0xc000000f
+[2026-12-27 15:01:54.982] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\4.H' -> 0xc000000f
+[2026-12-27 15:01:54.982] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\5.H' -> 0xc000000f
+[2026-12-27 15:01:54.983] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\6.H' -> 0xc000000f
+[2026-12-27 15:01:54.984] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\7.H' -> 0xc000000f
+[2026-12-27 15:01:54.984] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\8.H' -> 0xc000000f
+[2026-12-27 15:01:54.985] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\9.H' -> 0xc000000f
+[2026-12-27 15:01:54.986] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\A.H' -> 0xc000000f
+[2026-12-27 15:01:54.987] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\B.H' -> 0xc000000f
+[2026-12-27 15:01:54.989] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\C.H' -> 0xc000000f
+[2026-12-27 15:01:54.990] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\D.H' -> 0xc000000f
+[2026-12-27 15:01:54.992] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\E.H' -> 0xc000000f
+[2026-12-27 15:01:54.993] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\F.H' -> 0xc000000f
+[2026-12-27 15:01:54.994] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\10.H' -> 0xc000000f
+[2026-12-27 15:01:54.995] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\11.H' -> 0xc000000f
+[2026-12-27 15:01:54.995] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\12.H' -> 0xc000000f
+[2026-12-27 15:01:54.996] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\13.H' -> 0xc000000f
+[2026-12-27 15:01:54.997] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\14.H' -> 0xc000000f
+[2026-12-27 15:01:54.998] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\15.H' -> 0xc000000f
+[2026-12-27 15:01:54.999] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\16.H' -> 0xc000000f
+[2026-12-27 15:01:55.001] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\17.H' -> 0xc000000f
+[2026-12-27 15:01:55.001] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\18.H' -> 0xc000000f
+[2026-12-27 15:01:55.002] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\19.H' -> 0xc000000f
+[2026-12-27 15:01:55.004] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1A.H' -> 0xc000000f
+[2026-12-27 15:01:55.005] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1B.H' -> 0xc000000f
+[2026-12-27 15:01:55.006] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1C.H' -> 0xc000000f
+[2026-12-27 15:01:55.007] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1D.H' -> 0xc000000f
+[2026-12-27 15:01:55.008] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1E.H' -> 0xc000000f
+[2026-12-27 15:01:55.010] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1F.H' -> 0xc000000f
+[2026-12-27 15:01:55.011] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\20.H' -> 0xc000000f
+[2026-12-27 15:01:55.012] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\21.H' -> 0xc000000f
+[2026-12-27 15:01:55.013] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\22.H' -> 0xc000000f
+[2026-12-27 15:01:55.014] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\23.H' -> 0xc000000f
+[2026-12-27 15:01:55.015] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1.B' -> 0xc000000f
+[2026-12-27 15:01:55.018] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\2.B' -> 0xc000000f
+[2026-12-27 15:01:55.020] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\3.B' -> 0xc000000f
+[2026-12-27 15:01:55.023] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\4.B' -> 0xc000000f
+[2026-12-27 15:01:55.025] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\5.B' -> 0xc000000f
+[2026-12-27 15:01:55.026] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\6.B' -> 0xc000000f
+[2026-12-27 15:01:55.028] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\7.B' -> 0xc000000f
+[2026-12-27 15:01:55.030] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\8.B' -> 0xc000000f
+[2026-12-27 15:01:55.032] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\9.B' -> 0xc000000f
+[2026-12-27 15:01:55.034] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\A.B' -> 0xc000000f
+[2026-12-27 15:01:55.036] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\B.B' -> 0xc000000f
+[2026-12-27 15:01:55.038] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\C.B' -> 0xc000000f
+[2026-12-27 15:01:55.042] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\D.B' -> 0xc000000f
+[2026-12-27 15:01:55.045] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\E.B' -> 0xc000000f
+[2026-12-27 15:01:55.046] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\F.B' -> 0xc000000f
+[2026-12-27 15:01:55.048] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\10.B' -> 0xc000000f
+[2026-12-27 15:01:55.050] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\11.B' -> 0xc000000f
+[2026-12-27 15:01:55.052] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\12.B' -> 0xc000000f
+[2026-12-27 15:01:55.054] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\13.B' -> 0xc000000f
+[2026-12-27 15:01:55.056] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\14.B' -> 0xc000000f
+[2026-12-27 15:01:55.058] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\15.B' -> 0xc000000f
+[2026-12-27 15:01:55.059] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\16.B' -> 0xc000000f
+[2026-12-27 15:01:55.061] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\17.B' -> 0xc000000f
+[2026-12-27 15:01:55.063] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\18.B' -> 0xc000000f
+[2026-12-27 15:01:55.065] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\19.B' -> 0xc000000f
+[2026-12-27 15:01:55.067] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1A.B' -> 0xc000000f
+[2026-12-27 15:01:55.069] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1B.B' -> 0xc000000f
+[2026-12-27 15:01:55.071] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1C.B' -> 0xc000000f
+[2026-12-27 15:01:55.072] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1D.B' -> 0xc000000f
+[2026-12-27 15:01:55.074] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1E.B' -> 0xc000000f
+[2026-12-27 15:01:55.076] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\1F.B' -> 0xc000000f
+[2026-12-27 15:01:55.078] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\20.B' -> 0xc000000f
+[2026-12-27 15:01:55.080] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\21.B' -> 0xc000000f
+[2026-12-27 15:01:55.082] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\22.B' -> 0xc000000f
+[2026-12-27 15:01:55.084] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\23.B' -> 0xc000000f
+[2026-12-27 15:01:55.086] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\RMCDEL' -> 0xc000000f
+[2026-12-27 15:01:55.121] [warning] [krnl] [t1740] NtSetInformationFile set deleting flag for DELETE.B on close to: true
+[2026-12-27 15:01:55.121] [warning] [krnl] [t1740] NtSetInformationFile set deleting flag for DELETE.H on close to: true
+[2026-12-27 15:01:55.121] [warning] [krnl] [t1740] NtSetInformationFile set deleting flag for DELETE.I on close to: true
+[2026-12-27 15:01:55.121] [warning] [krnl] [t1740] NtSetInformationFile set deleting flag for DELETE.P on close to: true
+[2026-12-27 15:01:55.121] [warning] [krnl] [t1740] NtSetInformationFile set deleting flag for DELETE2.P on close to: true
+[2026-12-27 15:01:55.122] [warning] [krnl] [t1740] NtSetInformationFile set deleting flag for RMCDEL on close to: true
+[2026-12-27 15:01:55.187] [warning] [krnl] [t1740] [NtCreateFile] FAILED: path='rmcsave:\SKATER.P' -> 0xc000000f
+[2026-12-27 15:01:55.216] [warning] [krnl] [t1740] NtSetInformationFile set deleting flag for RMCDEL on close to: true
+[2026-12-27 15:02:52.538] [warning] [krnl] [t26452] [NtCreateFile] FAILED: path='d:\data\content\recipe\createacharacter\' -> 0xc000000f
+[2026-12-27 15:02:53.884] [warning] [krnl] [t34960] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\image_renderer' -> 0xc000000f
+[2026-12-27 15:02:53.885] [warning] [krnl] [t34960] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\highlight_slider' -> 0xc000000f
+[2026-12-27 15:02:53.886] [warning] [krnl] [t34960] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\highlight_category' -> 0xc000000f
+[2026-12-27 15:02:53.886] [warning] [krnl] [t34960] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\highlight_selector' -> 0xc000000f
+[2026-12-27 15:02:53.887] [warning] [krnl] [t34960] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\basic_slider' -> 0xc000000f
+[2026-12-27 15:02:59.422] [warning] [krnl] [t36672] NtSetInformationFile set deleting flag for RMCDEL on close to: true
+[2026-12-27 15:03:43.389] [info] [core] [t26504] Window closing, shutting down...
+[2026-12-27 15:03:43.392] [info] [core] [t35096] Execution complete
+[2026-12-27 15:03:43.592] [info] [core] [t26504] Title terminated; hard-exiting process.

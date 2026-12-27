@@ -12,14 +12,17 @@ For the port in general, see [known issues](KNOWN_ISSUES.md).
 | GPU reset or driver crash | Detected and reported, but never provoked in a test |
 | Adaptive tessellation | Implemented, but only the discrete and continuous modes have tests |
 
-## Found in the first run of the game (RX 5700 XT, 27 December 2026)
+## Found in the game
+
+The runs themselves are in the [README](../README.md#direct3d-11-test-results).
 
 | Problem | State |
 | --- | --- |
-| Corrupted picture with an overlay running: beams, missing objects | Fixed and covered by a test. Not confirmed in the game yet |
-| 2 to 3 FPS | Fixed: the presentation blocked the rendering. The next version averaged 35 FPS over a session on the same PC |
-| About 30 FPS in gameplay (1×, 60 FPS mode) | Being worked on. Gameplay has about 5,000 draws per frame, and the frames took more than 16.7 ms, which the 60 FPS mode rounds down to 30. Redundant state changes and a wait between the CPU and the GPU were removed after that. Not measured in the game yet |
-| Pauses of up to 0.7 s when loading or entering a new area | Partly explained: the shader cache was cleared on every change of resolution scale, which is fixed. The rest isn't known yet |
+| Corrupted picture with an overlay running: beams, missing objects | Fixed, and confirmed in the game with MSI Afterburner |
+| 2 to 3 FPS | Fixed: the presentation blocked the rendering |
+| 30 FPS in gameplay on the RX 5700 XT | Improved to about 50 at 2x, with dips to 46 in a busy area. The limit is the CPU time of about 5,000 draws per frame. Being worked on |
+| Pauses when loading or entering a new area | Fewer, not gone. The shader cache was cleared on every change of resolution scale, which is fixed |
+| 16 FPS on the GTX 570 | Being worked on. The menus are as slow as gameplay, so it isn't the number of draws. The main suspect is the eight passes of stencil transfers, not measured yet |
 
 ## Unsupported
 
@@ -43,7 +46,7 @@ If a scene uses one of these, it shows in the log. Whether Skate 2 does isn't kn
 
 Fermi has feature level 11_0 and shader model 5.0, and the backend uses nothing more by default. These are the open risks:
 
-1. **512 MB buffer.** Guest memory is mirrored in one 512 MB buffer. Direct3D 11 only guarantees the larger of 128 MB and a quarter of video memory, which is 320 MB for this card. The driver may allow it anyway. If not, the backend reports an error at startup, and the mirror will have to be split. The [GPU self test](D3D11_TESTING.md) shows it immediately.
+1. **512 MB buffer.** Guest memory is mirrored in one 512 MB buffer. Direct3D 11 only guarantees the larger of 128 MB and a quarter of video memory, which is 320 MB for this card. The driver does allow it on the tested GTX 570 (Windows 11, driver 388.13). Others may not, and then the backend reports an error at startup.
 2. **Memory.** That buffer is 40% of the 1280 MB. 1× scale is the realistic target. `d3d11_memory_budget_mb` is for trying it on another GPU, but it only limits textures: it doesn't make allocations fail as a full card would.
 3. **Drivers.** The last ones for this card are from 2018, and it isn't supported by Windows 11 drivers.
 4. **Speed.** Stencil transfers take eight passes, and vertex shader export runs as compute.

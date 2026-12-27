@@ -1,0 +1,1337 @@
+[2026-12-27 14:39:03.231] [debug] [core] [t21016] skate2 starting
+[2026-12-27 14:39:03.231] [debug] [core] [t21016]   Game directory: D:\Skate2-PC-v0.1.1-Windows-x64\game
+[2026-12-27 14:39:03.231] [debug] [core] [t21016]   User data:      D:\Skate2-PC-v0.1.1-Windows-x64\userdata
+[2026-12-27 14:39:03.231] [debug] [core] [t21016]   Cache root:     D:\Skate2-PC-v0.1.1-Windows-x64\cache
+[2026-12-27 14:39:03.252] [info] [core] [t21016] Automatic high-performance GPU selection: DXGI adapter 0
+[2026-12-27 14:39:03.252] [info] [core] [t21016] Skate 2 frame-rate mode: 60 (guest refresh 60.000000 Hz; clocks unchanged)
+[2026-12-27 14:39:03.252] [warning] [core] [t21016] Skate 2 mode 60 is experimental: higher-rate simulation, replay, animation and audio timing remain under validation.
+[2026-12-27 14:39:03.255] [info] [sys] [t21016] GPU plugin 'xenos': graphics backend 'd3d11'
+[2026-12-27 14:39:03.255] [debug] [sys] [t21016] GPU plugin 'xenos' loaded (rexgpu-xenos.dll)
+[2026-12-27 14:39:03.273] [info] [gpu] [t21016] DXGI adapter: AMD Radeon RX 5700 XT (vendor 0x1002, device 0x731F)
+[2026-12-27 14:39:03.289] [warning] [core] [t21016] Failed to create the Direct3D 11 device with the debug layer (HRESULT 0x887A002D), creating it without
+[2026-12-27 14:39:03.326] [info] [gpu] [t21016] Direct3D 11 device:
+* Feature level: 11_0 (compatibility mode, no optional features used)
+* Driver: 32.0.21045.35002
+* Dedicated video memory: 8151 MB
+* Stencil reference output from pixel shaders: no
+* Debug layer: no
+* Driver command lists: no (emulated)
+* Driver concurrent creates: yes
+* R10G10B10A2_UNORM typed UAV store: yes
+* DXGI 1.2 factory: yes
+[2026-12-27 14:39:03.426] [info] [core] [t21016] D3D11Presenter: 1680x1050 FLIP_DISCARD swap chain with tearing
+[2026-12-27 14:39:03.426] [info] [sys] [t21016] Guest memory arena mapped: virtual base 0x0000000200000000, physical base 0x0000000300000000
+[2026-12-27 14:39:03.432] [debug] [sys] [t21016] Installed MMIO handler for physical address translation
+[2026-12-27 14:39:03.432] [debug] [core] [t21016] SDL: Using version 3.5.0
+[2026-12-27 14:39:03.432] [debug] [sys] [t21016] Input system initialized
+[2026-12-27 14:39:03.435] [debug] [apu] [t21016] XMA: Registered MMIO handlers at 0x7FEA0000-0x7FEAFFFF
+[2026-12-27 14:39:03.490] [debug] [sys] [t27804] XThread::Execute thid 1 (handle=F8000010, 'XMA Decoder (F8000010)', native=00006C9C, <host>)
+[2026-12-27 14:39:03.490] [debug] [sys] [t21016] Audio system initialized
+[2026-12-27 14:39:03.490] [debug] [sys] [t33068] XThread::Execute thid 2 (handle=F8000014, 'Audio Worker (F8000014)', native=0000812C, <host>)
+[2026-12-27 14:39:03.492] [debug] [sys] [t21016]   Mounted D:\Skate2-PC-v0.1.1-Windows-x64\game at \Device\Harddisk0\Partition1
+[2026-12-27 14:39:03.492] [debug] [fs] [t21016] Registered symbolic link: game: => \Device\Harddisk0\Partition1
+[2026-12-27 14:39:03.492] [debug] [fs] [t21016] Registered symbolic link: d: => \Device\Harddisk0\Partition1
+[2026-12-27 14:39:03.492] [debug] [sys] [t21016]   Registered symbolic links: game:, d:
+[2026-12-27 14:39:03.492] [debug] [sys] [t21016]   Registered NullDevice for \Device\Harddisk0\{{Partition0,Cache0,Cache1}}
+[2026-12-27 14:39:03.492] [debug] [sys] [t21016] GPU system initialized (presentation=true)
+[2026-12-27 14:39:03.492] [debug] [sys] [t21016] Runtime initialized successfully
+[2026-12-27 14:39:03.492] [debug] [sys] [t21016] Initializing function table at 82F10000, size 014132B0 for code 82310000-82D09958 (+00010000 thunk reserve)
+[2026-12-27 14:39:03.493] [debug] [sys] [t31628] XThread::Execute thid 3 (handle=F8000018, 'GPU Commands (F8000018)', native=00007B8C, <host>)
+[2026-12-27 14:39:03.493] [debug] [sys] [t34112] XThread::Execute thid 4 (handle=F800001C, 'GPU VSync (F800001C)', native=00008540, <host>)
+[2026-12-27 14:39:03.504] [info] [core] [t21016] Function table initialized for module: code=82310000-82D09958, image=82000000-82F10000
+[2026-12-27 14:39:03.514] [info] [gpu] [t31628] D3D11RenderTargetCache: host render targets, 1x1 resolution scale, native 2x MSAA, stencil transfers in eight passes
+[2026-12-27 14:39:03.528] [debug] [sys] [t21016] Registered 39381 recompiled functions (0 duplicates, 0 rejected)
+[2026-12-27 14:39:03.528] [debug] [sys] [t21016] Runtime setup complete (code: 82310000-82D09958, image: 82000000-82F10000)
+[2026-12-27 14:39:03.528] [debug] [sys] [t21016] Codegen config: skip_lr=false skip_msr=false ctr=false xer=false cr=false reserved=false non_argument=false non_volatile=false
+[2026-12-27 14:39:03.637] [warning] [core] [t21016] SDL GameControllerDB: file 'gamecontrollerdb.txt' does not exist.
+[2026-12-27 14:39:03.637] [info] [core] [t21016] SDL input driver initialized successfully
+[2026-12-27 14:39:03.637] [debug] [sys] [t21016] Loading XEX image: game:\default.xex
+[2026-12-27 14:39:03.759] [debug] [fs] [t21016] VFS: entry not found for '\Device\Harddisk0\Partition1\default.xexp' on device '\Device\Harddisk0\Partition1'
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] created symbols for import library xam with 119 imports
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0x193 (XexExecutableModuleHandle) -> 0x30006000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0x1c1 (VdHSIOCalibrationLock) -> 0xffcab000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0xad (KeTimeStampBundle) -> 0x3000a000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0x1ae (ExLoadedCommandLine) -> 0x30008000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0x156 (XboxHardwareInfo) -> 0x30004000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0x1c0 (VdGpuClockInMHz) -> 0xffcac000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0x1b (ExThreadObjectType) -> 0x30000000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0x158 (XboxKrnlVersion) -> 0x30009000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0x59 (KeDebugMonitorData) -> 0x30002000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0x266 (KeCertMonitorData) -> 0x30003000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0x1bf (VdGlobalXamDevice) -> 0xffcad000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] Patched variable import xboxkrnl:0x1be (VdGlobalDevice) -> 0xffcae000
+[2026-12-27 14:39:03.759] [debug] [core] [t21016] created symbols for import library xboxkrnl with 185 imports
+[2026-12-27 14:39:03.760] [debug] [sys] [t21016] Achievement store: loaded 46 entries
+[2026-12-27 14:39:03.760] [debug] [sys] [t21016]   XEX image loaded successfully
+[2026-12-27 14:39:03.760] [debug] [sys] [t31396] XThread::Execute thid 5 (handle=F8000024, 'Kernel Dispatch (F8000024)', native=00007AA4, <host>)
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting async_shader_compilation=false
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting readback_resolve=none
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting readback_memexport=true
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting readback_memexport_fast=true
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting clear_memory_page_state=true
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting render_target_path_d3d12=rov
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting vsync=true
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting video_mode_refresh_rate=60.000000
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting d3d12_present_idleclean_sync=true
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting skate2_frame_rate=60
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting resolution_scale=1
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting draw_resolution_scale_x=1
+[2026-12-27 14:39:03.784] [info] [core] [t21016] Graphics setting draw_resolution_scale_y=1
+[2026-12-27 14:39:03.784] [debug] [sys] [t21016] KernelState: Preparing module launch...
+[2026-12-27 14:39:03.785] [debug] [sys] [t21016]   Module prepared on thread ''
+[2026-12-27 14:39:03.785] [info] [core] [t21016] Initializing shader storage for title 4541087F...
+[2026-12-27 14:39:03.807] [info] [gpu] [t31628] D3D11 shader storage: made for a different version or configuration, cleared
+[2026-12-27 14:39:03.892] [debug] [krnl] [t14280] SetThreadName(7, load_thread)
+[2026-12-27 14:39:03.892] [debug] [krnl] [t14280] SetThreadName(8, timer_thread)
+[2026-12-27 14:39:03.893] [debug] [krnl] [t14280] SetThreadName(9, presence_thread)
+[2026-12-27 14:39:03.895] [debug] [krnl] [t14280] XamNotifyCreateListener(mask=0x00000000000000ef, is_system=0, max_version=3) -> handle=F8000094
+[2026-12-27 14:39:03.895] [debug] [krnl] [t14280] XamNotifyCreateListener(mask=0x0000000000000001, is_system=0, max_version=3) -> handle=F8000098
+[2026-12-27 14:39:03.896] [debug] [krnl] [t14280] SetThreadName(12, rwfs_null:)
+[2026-12-27 14:39:03.907] [debug] [krnl] [t32568] SetThreadName(13, rwfs_D:)
+[2026-12-27 14:39:03.922] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.922] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.922] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.922] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.922] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.922] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.922] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.923] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.923] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.923] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.923] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.923] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.923] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.923] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.923] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.923] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.923] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.924] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.924] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.924] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.924] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.924] [debug] [krnl] [t14280] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.924] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.924] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.924] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.924] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.924] [debug] [krnl] [t14280] SetThreadName(14, dlc_enumerator)
+[2026-12-27 14:39:03.925] [debug] [krnl] [t14280] SetThreadName(15, decompress_thread)
+[2026-12-27 14:39:03.925] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.925] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.926] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.926] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.945] [debug] [krnl] [t14280] SetThreadName(16, Job Manager - Job Thread)
+[2026-12-27 14:39:03.945] [debug] [krnl] [t14280] SetThreadName(17, Job Manager - Job Thread)
+[2026-12-27 14:39:03.946] [debug] [krnl] [t14280] SetThreadName(18, Job Manager - Job Thread)
+[2026-12-27 14:39:03.947] [warning] [krnl] [t14280] [NtCreateFile] FAILED: path='d:\data\audio\french\' -> 0xc000000f
+[2026-12-27 14:39:03.947] [warning] [fs] [t14280] VFS: 'dlcbig:\data\audio\french\' -> [no device]
+[2026-12-27 14:39:03.947] [error] [fs] [t14280] ResolvePath(dlcbig:\data\audio\french\) failed - device not found
+[2026-12-27 14:39:03.947] [info] [gpu] [t14280] SetInterruptCallback(823A67B8, 40002980)
+[2026-12-27 14:39:03.949] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.949] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.949] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.949] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.949] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.949] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.949] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.949] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.949] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.949] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.949] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.949] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.950] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.950] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.950] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.950] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.950] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.950] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.950] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.950] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.950] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.950] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.951] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.952] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.952] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.952] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.952] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.952] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.952] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.952] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.952] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.953] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.953] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.953] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.953] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.953] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.953] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.953] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.954] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.954] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.954] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.954] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.954] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.954] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.954] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.955] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.955] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.955] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.955] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.955] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.955] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.955] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.955] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.955] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.955] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.956] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.956] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.956] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.956] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.956] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.956] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.956] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.956] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.957] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.957] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.957] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.957] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.957] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.957] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.958] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.958] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.958] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.958] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.958] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.958] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.958] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.958] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.958] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.958] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.959] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.959] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.959] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.959] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.959] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.959] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.959] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.959] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.959] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.959] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.960] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.960] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.960] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.960] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.960] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.960] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.960] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.960] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.960] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.960] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.961] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.961] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.961] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.961] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.961] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.961] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.961] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.961] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.962] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.962] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.962] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.962] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.962] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.962] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.962] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.962] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.962] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.962] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.963] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.963] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.963] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.963] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.963] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.963] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.964] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.965] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.965] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.965] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.965] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.965] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.965] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.965] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.965] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.966] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.967] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.967] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.967] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.967] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.967] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.967] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.967] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.967] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.967] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.967] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.968] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.968] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.969] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.969] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.969] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.969] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.969] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.969] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.969] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.969] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.969] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.969] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.970] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.970] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.970] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.970] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.970] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.970] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.970] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.970] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.971] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.971] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.971] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.971] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.971] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.971] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.971] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.971] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.971] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.971] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.972] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.972] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.972] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.972] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.973] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.973] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.973] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.973] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.973] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.973] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.973] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.973] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.974] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.974] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.974] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.974] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.974] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.974] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.974] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.974] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.974] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.974] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.975] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.975] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.975] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.975] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.975] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.975] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.975] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.975] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.975] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.975] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.976] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.976] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.976] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.976] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.976] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.976] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.976] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.976] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.977] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.977] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.977] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.977] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.977] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.977] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.977] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.977] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.978] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.978] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.978] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.978] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.978] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.978] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.978] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.978] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.979] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.979] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.979] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.979] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.979] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.979] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.979] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.980] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.980] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.980] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.980] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.980] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.980] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.980] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.980] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.980] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.980] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.980] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.981] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.982] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.982] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.982] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.982] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.982] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.982] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.982] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.982] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.983] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.983] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.983] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.983] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.983] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.983] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.983] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.983] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.983] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.983] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.984] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.984] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.984] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.984] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.984] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.984] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.984] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.984] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.985] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.986] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.987] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.988] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.988] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.988] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.988] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.988] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.988] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.988] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.988] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.989] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.990] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.990] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.990] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.990] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.990] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.990] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.990] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.990] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.991] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.991] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.991] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.991] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.991] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.991] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.992] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.992] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.992] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.992] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.992] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.992] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.992] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.992] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.993] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.994] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.994] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.994] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.994] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.994] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.994] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.994] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.994] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.995] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.995] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.995] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.995] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.995] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.995] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.995] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.995] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.996] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.996] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.996] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.996] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.996] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.996] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.996] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.996] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.996] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.997] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.997] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.997] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.997] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.997] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.997] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.997] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.997] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.997] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.998] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.998] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.998] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.998] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.998] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.998] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.998] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.998] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.998] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.998] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.999] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.999] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.999] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.999] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.999] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.999] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.999] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:03.999] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.000] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.000] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.000] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.000] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.000] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.000] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.000] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.000] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.001] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.001] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.001] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.001] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.001] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.001] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.001] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.001] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.002] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.002] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.002] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.002] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.002] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.002] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.002] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.002] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.003] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.003] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.003] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.003] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.003] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.003] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.004] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.004] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.004] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.004] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.004] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.004] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.004] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.004] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.005] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.005] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.006] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.006] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.007] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.007] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.010] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.010] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.017] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.017] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.022] [info] [core] [t14280] SDL OnControllerDeviceAdded: "Xbox One Controller", JoystickType(1), GameControllerType(3), VendorID(0x045E), ProductID(0x02FF)
+[2026-12-27 14:39:04.022] [info] [core] [t14280] SDL OnControllerDeviceAdded: connection order 0, device 1.
+[2026-12-27 14:39:04.022] [debug] [krnl] [t14280] SetThreadName(20, render_thread)
+[2026-12-27 14:39:04.047] [debug] [gpu] [t31628] Created a 640x1024 4xMSAA color render target with guest format 0 at EDRAM base 0
+[2026-12-27 14:39:04.047] [debug] [gpu] [t31628] Created a 640x1024 4xMSAA depth render target with guest format 0 at EDRAM base 720
+[2026-12-27 14:39:04.048] [debug] [gpu] [t31628] Created a 1280x2048 1xMSAA color render target with guest format 0 at EDRAM base 0
+[2026-12-27 14:39:04.048] [debug] [gpu] [t31628] Created a 1280x2048 1xMSAA depth render target with guest format 0 at EDRAM base 720
+[2026-12-27 14:39:04.114] [debug] [fs] [t14280] NullDevice::ResolvePath()
+[2026-12-27 14:39:04.114] [debug] [fs] [t14280] NullDevice::ResolvePath()
+[2026-12-27 14:39:04.114] [debug] [krnl] [t14280] XeKeysConsolePrivateKeySign - stub
+[2026-12-27 14:39:04.114] [debug] [fs] [t14280] NullDevice::ResolvePath()
+[2026-12-27 14:39:04.114] [warning] [krnl] [t14280] IoDismountVolumeByFileHandle(0xf800020c) - stub
+[2026-12-27 14:39:04.115] [debug] [fs] [t14280] NullDevice::ResolvePath()
+[2026-12-27 14:39:04.115] [debug] [fs] [t14280] NullDevice::ResolvePath()
+[2026-12-27 14:39:04.115] [warning] [krnl] [t14280] IoDismountVolumeByFileHandle(0xf800020c) - stub
+[2026-12-27 14:39:04.115] [debug] [fs] [t14280] NullDevice::ResolvePath()
+[2026-12-27 14:39:04.256] [debug] [krnl] [t8456] SetThreadName(21, sk8_memcard_helper)
+[2026-12-27 14:39:04.256] [debug] [krnl] [t8456] XamNotifyCreateListener(mask=0x0000000000000020, is_system=0, max_version=3) -> handle=F8000218
+[2026-12-27 14:39:04.256] [debug] [krnl] [t8456] XMPGetPlaybackController(00000002, 701EFB70, 701EFB74)
+[2026-12-27 14:39:04.275] [debug] [krnl] [t8456] XAudioRegisterRenderDriverClient called! callback_ptr=701EF4F0 driver_ptr=4000E4D0
+[2026-12-27 14:39:04.275] [debug] [apu] [t8456] AudioSystem::RegisterClient: callback=82A7F818 callback_arg=4000CBCC
+[2026-12-27 14:39:04.275] [debug] [apu] [t8456] AudioSystem::RegisterClient: using client index=0 queued_frames=8
+[2026-12-27 14:39:04.342] [info] [apu] [t8456] audio endpoint '(removed)': 2 ch, 48000 Hz, format 0x8120; submitting 2 ch
+[2026-12-27 14:39:04.342] [info] [apu] [t8456] audio output routing: follows system default
+[2026-12-27 14:39:04.342] [debug] [apu] [t35760] SDLCallback: no frames queued (silence)
+[2026-12-27 14:39:04.342] [debug] [apu] [t35760] SDLCallback: no frames queued (silence)
+[2026-12-27 14:39:04.342] [debug] [krnl] [t8456] SetThreadName(23, RWAudioCore Dac)
+[2026-12-27 14:39:04.345] [debug] [krnl] [t8456] SetThreadName(24, CharacterAssetManager_thread)
+[2026-12-27 14:39:04.346] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.346] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.351] [debug] [apu] [t35760] SDLCallback: no frames queued (silence)
+[2026-12-27 14:39:04.351] [debug] [apu] [t35760] SDLCallback: no frames queued (silence)
+[2026-12-27 14:39:04.361] [debug] [apu] [t35760] SDLCallback: no frames queued (silence)
+[2026-12-27 14:39:04.361] [debug] [apu] [t35760] SDLCallback: no frames queued (silence)
+[2026-12-27 14:39:04.361] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.361] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.361] [debug] [krnl] [t8456] XamNotifyCreateListener(mask=0x0000000000000001, is_system=0, max_version=3) -> handle=F8000240
+[2026-12-27 14:39:04.361] [debug] [krnl] [t8456] XamNotifyCreateListener(mask=0x0000000000000001, is_system=0, max_version=3) -> handle=F8000244
+[2026-12-27 14:39:04.361] [debug] [krnl] [t8456] XamNotifyCreateListener(mask=0x0000000000000001, is_system=0, max_version=3) -> handle=F8000248
+[2026-12-27 14:39:04.361] [debug] [krnl] [t8456] XamNotifyCreateListener(mask=0x0000000000000001, is_system=0, max_version=3) -> handle=F800024C
+[2026-12-27 14:39:04.361] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.361] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.363] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.363] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.364] [warning] [krnl] [t8456] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 14:39:04.364] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.371] [debug] [apu] [t35760] SDLCallback: no frames queued (silence)
+[2026-12-27 14:39:04.371] [debug] [apu] [t35760] SDLCallback: no frames queued (silence)
+[2026-12-27 14:39:04.373] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.381] [debug] [apu] [t35760] SDLCallback: no frames queued (silence)
+[2026-12-27 14:39:04.381] [debug] [apu] [t35760] SDLCallback: no frames queued (silence)
+[2026-12-27 14:39:04.382] [debug] [krnl] [t8456] XamNotifyCreateListener(mask=0x0000000000000020, is_system=0, max_version=3) -> handle=F8000250
+[2026-12-27 14:39:04.382] [debug] [krnl] [t8456] XMPGetPlaybackController(00000002, 701EFAE0, 701EFAE4)
+[2026-12-27 14:39:04.394] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.395] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.395] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.395] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.395] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.395] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.395] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.395] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.395] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.395] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.395] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.396] [debug] [krnl] [t8456] XamNotifyCreateListener(mask=0x0000000000000003, is_system=0, max_version=3) -> handle=F800025C
+[2026-12-27 14:39:04.509] [debug] [apu] [t33068] AudioWorker: dispatching callback 82A7F818 with arg 30140000 for client 0
+[2026-12-27 14:39:04.509] [debug] [krnl] [t33068] XAudioSubmitRenderDriverFrame: driver=41550000 samples=4000CC80
+[2026-12-27 14:39:04.509] [debug] [apu] [t33068] AudioSystem::SubmitFrame called: index=0 samples_ptr=4000CC80
+[2026-12-27 14:39:04.509] [debug] [apu] [t33068] SDLAudioDriver::SubmitFrame: frame_ptr=4000CC80 queued_count=1
+[2026-12-27 14:39:04.509] [debug] [apu] [t33068] AudioWorker: callback returned for client 0
+[2026-12-27 14:39:04.509] [debug] [apu] [t33068] AudioWorker: dispatching callback 82A7F818 with arg 30140000 for client 0
+[2026-12-27 14:39:04.510] [debug] [krnl] [t33068] XAudioSubmitRenderDriverFrame: driver=41550000 samples=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioSystem::SubmitFrame called: index=0 samples_ptr=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] SDLAudioDriver::SubmitFrame: frame_ptr=4000CC80 queued_count=2
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: callback returned for client 0
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: dispatching callback 82A7F818 with arg 30140000 for client 0
+[2026-12-27 14:39:04.510] [debug] [krnl] [t33068] XAudioSubmitRenderDriverFrame: driver=41550000 samples=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioSystem::SubmitFrame called: index=0 samples_ptr=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] SDLAudioDriver::SubmitFrame: frame_ptr=4000CC80 queued_count=3
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: callback returned for client 0
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: dispatching callback 82A7F818 with arg 30140000 for client 0
+[2026-12-27 14:39:04.510] [debug] [krnl] [t33068] XAudioSubmitRenderDriverFrame: driver=41550000 samples=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioSystem::SubmitFrame called: index=0 samples_ptr=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] SDLAudioDriver::SubmitFrame: frame_ptr=4000CC80 queued_count=4
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: callback returned for client 0
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: dispatching callback 82A7F818 with arg 30140000 for client 0
+[2026-12-27 14:39:04.510] [debug] [krnl] [t33068] XAudioSubmitRenderDriverFrame: driver=41550000 samples=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioSystem::SubmitFrame called: index=0 samples_ptr=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] SDLAudioDriver::SubmitFrame: frame_ptr=4000CC80 queued_count=5
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: callback returned for client 0
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: dispatching callback 82A7F818 with arg 30140000 for client 0
+[2026-12-27 14:39:04.510] [debug] [krnl] [t33068] XAudioSubmitRenderDriverFrame: driver=41550000 samples=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioSystem::SubmitFrame called: index=0 samples_ptr=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] SDLAudioDriver::SubmitFrame: frame_ptr=4000CC80 queued_count=6
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: callback returned for client 0
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: dispatching callback 82A7F818 with arg 30140000 for client 0
+[2026-12-27 14:39:04.510] [debug] [krnl] [t33068] XAudioSubmitRenderDriverFrame: driver=41550000 samples=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioSystem::SubmitFrame called: index=0 samples_ptr=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] SDLAudioDriver::SubmitFrame: frame_ptr=4000CC80 queued_count=7
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: callback returned for client 0
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: dispatching callback 82A7F818 with arg 30140000 for client 0
+[2026-12-27 14:39:04.510] [debug] [krnl] [t33068] XAudioSubmitRenderDriverFrame: driver=41550000 samples=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioSystem::SubmitFrame called: index=0 samples_ptr=4000CC80
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] SDLAudioDriver::SubmitFrame: frame_ptr=4000CC80 queued_count=8
+[2026-12-27 14:39:04.510] [debug] [apu] [t33068] AudioWorker: callback returned for client 0
+[2026-12-27 14:39:04.515] [debug] [apu] [t33068] AudioWorker: dispatching callback 82A7F818 with arg 30140000 for client 0
+[2026-12-27 14:39:04.515] [debug] [krnl] [t33068] XAudioSubmitRenderDriverFrame: driver=41550000 samples=4000CC80
+[2026-12-27 14:39:04.515] [debug] [apu] [t33068] AudioSystem::SubmitFrame called: index=0 samples_ptr=4000CC80
+[2026-12-27 14:39:04.515] [debug] [apu] [t33068] SDLAudioDriver::SubmitFrame: frame_ptr=4000CC80 queued_count=7
+[2026-12-27 14:39:04.515] [debug] [apu] [t33068] AudioWorker: callback returned for client 0
+[2026-12-27 14:39:04.515] [debug] [apu] [t33068] AudioWorker: dispatching callback 82A7F818 with arg 30140000 for client 0
+[2026-12-27 14:39:04.515] [debug] [krnl] [t33068] XAudioSubmitRenderDriverFrame: driver=41550000 samples=4000CC80
+[2026-12-27 14:39:04.515] [debug] [apu] [t33068] AudioSystem::SubmitFrame called: index=0 samples_ptr=4000CC80
+[2026-12-27 14:39:04.515] [debug] [apu] [t33068] SDLAudioDriver::SubmitFrame: frame_ptr=4000CC80 queued_count=8
+[2026-12-27 14:39:04.515] [debug] [apu] [t33068] AudioWorker: callback returned for client 0
+[2026-12-27 14:39:04.573] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00000001, 00000001)
+[2026-12-27 14:39:04.573] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00008001, 00000000)
+[2026-12-27 14:39:04.573] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00000000, 00000000)
+[2026-12-27 14:39:04.573] [debug] [krnl] [t32976] XGIUserSetContextEx(00000001, 00000001, 00000001)
+[2026-12-27 14:39:04.573] [debug] [krnl] [t32976] XGIUserSetContextEx(00000001, 00008001, 0000000A)
+[2026-12-27 14:39:04.573] [debug] [krnl] [t32976] XGIUserSetContextEx(00000002, 00000001, 00000001)
+[2026-12-27 14:39:04.573] [debug] [krnl] [t32976] XGIUserSetContextEx(00000002, 00008001, 0000000A)
+[2026-12-27 14:39:04.573] [debug] [krnl] [t32976] XGIUserSetContextEx(00000003, 00000001, 00000001)
+[2026-12-27 14:39:04.573] [debug] [krnl] [t32976] XGIUserSetContextEx(00000003, 00008001, 0000000A)
+[2026-12-27 14:39:04.573] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.573] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.573] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.573] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.574] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.574] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.574] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.575] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.575] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.575] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.575] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.575] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.575] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.575] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.575] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.575] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.576] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.576] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.576] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.576] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.576] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.576] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.576] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.576] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.577] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.577] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.577] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.577] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.577] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.577] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.577] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.577] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.577] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.577] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.578] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.578] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.578] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.578] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.578] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.578] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.578] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.578] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.578] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.578] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.579] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.579] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.579] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.579] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.579] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.579] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.579] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.579] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.579] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.580] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.628] [warning] [krnl] [t8456] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 14:39:04.722] [debug] [gpu] [t31628] Created a 560x4688 1xMSAA depth render target with guest format 0 at EDRAM base 0
+[2026-12-27 14:39:04.772] [debug] [gpu] [t31628] Created a 280x2344 4xMSAA depth render target with guest format 0 at EDRAM base 0
+[2026-12-27 14:39:04.823] [debug] [gpu] [t31628] Created a 560x4688 1xMSAA color render target with guest format 4 at EDRAM base 0
+[2026-12-27 14:39:04.875] [debug] [gpu] [t31628] Created a 1040x2528 1xMSAA color render target with guest format 4 at EDRAM base 0
+[2026-12-27 14:39:04.883] [debug] [gpu] [t31628] Created a 1200x2192 1xMSAA depth render target with guest format 0 at EDRAM base 1024
+[2026-12-27 14:39:04.884] [debug] [gpu] [t31628] Created a 600x1096 4xMSAA depth render target with guest format 0 at EDRAM base 1024
+[2026-12-27 14:39:04.947] [debug] [gpu] [t31628] Created a 320x8192 1xMSAA color render target with guest format 0 at EDRAM base 0
+[2026-12-27 14:39:04.967] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.967] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.987] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.987] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.987] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.987] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:04.999] [debug] [gpu] [t31628] Created a 80x8192 1xMSAA color render target with guest format 0 at EDRAM base 0
+[2026-12-27 14:39:05.183] [debug] [gpu] [t31628] Created a 1200x2192 1xMSAA color render target with guest format 0 at EDRAM base 0
+[2026-12-27 14:39:05.339] [debug] [gpu] [t31628] Created a 1200x1096 2xMSAA color render target with guest format 0 at EDRAM base 0
+[2026-12-27 14:39:05.339] [debug] [gpu] [t31628] Created a 1200x1096 2xMSAA depth render target with guest format 0 at EDRAM base 1024
+[2026-12-27 14:39:05.390] [debug] [gpu] [t31628] Created a 600x1096 4xMSAA color render target with guest format 0 at EDRAM base 0
+[2026-12-27 14:39:08.912] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.912] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.925] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.925] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.925] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.925] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.929] [debug] [krnl] [t14280] XMPGetPlaybackController(00000002, 7018F3B0, 7018F3B4)
+[2026-12-27 14:39:08.929] [debug] [krnl] [t14280] XMPSetPlaybackController(00000000, 00000001)
+[2026-12-27 14:39:08.929] [debug] [sys] [t14280] BroadcastNotification(id=0xa000003, data=0) to 9 listeners
+[2026-12-27 14:39:08.946] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.946] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.946] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.946] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.946] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.946] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.946] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.946] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.947] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.947] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.947] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.947] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.947] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.947] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.947] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.947] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.947] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.947] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.947] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.948] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.948] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.948] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.948] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.948] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.948] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.948] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.948] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.948] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.948] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.948] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.949] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.949] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.949] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.949] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.949] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.949] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.949] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.949] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.949] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.949] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.949] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.950] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.950] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.951] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.951] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.969] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.969] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.970] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.970] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.986] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.986] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.986] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.986] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.986] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.986] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.986] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.987] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.987] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.987] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.987] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.988] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.988] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.988] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.988] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.988] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.988] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.988] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.988] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.989] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.989] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.989] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.989] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.989] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.989] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.989] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.989] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.989] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.990] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.990] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.990] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.990] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.990] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.990] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.990] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.990] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.990] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:08.991] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.068] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.068] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.072] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.072] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.088] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.088] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.094] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.094] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.098] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.098] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.100] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.100] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.109] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.109] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.111] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.111] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.111] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.111] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.111] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.111] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.111] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.112] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.112] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.112] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.112] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.112] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.112] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.112] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.112] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.112] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.113] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.114] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.115] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.115] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.115] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.115] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.115] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.115] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.115] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.115] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.115] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.115] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.116] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.117] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.118] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.118] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.118] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.118] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.118] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.118] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.118] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.118] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.118] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.119] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.119] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.119] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.119] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.119] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.119] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.119] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.120] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.120] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.120] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.120] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.126] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.126] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.127] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.127] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.127] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.127] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.129] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.129] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.129] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.129] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.130] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.130] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.130] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.130] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.134] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.134] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.135] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.135] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.135] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.135] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.136] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.136] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.136] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.136] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.136] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.136] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.137] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.137] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.137] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.137] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.138] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.138] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.138] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.138] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.139] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.139] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.139] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.139] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.139] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.139] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.140] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.140] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.140] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.140] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.141] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.141] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.142] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.142] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.143] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.143] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.143] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.143] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.144] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.144] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.144] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.144] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.145] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.145] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.145] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.145] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.145] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.145] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.146] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.146] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.146] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.146] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.146] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.146] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.146] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.146] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.147] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.147] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.147] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.147] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.147] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.147] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.148] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.148] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.148] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.148] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.149] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.149] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.149] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.149] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.149] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.149] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.150] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.150] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.150] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.150] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.150] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.150] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.150] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.150] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.151] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.151] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.151] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.151] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.153] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.153] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.154] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.154] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.154] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.154] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.154] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.154] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.155] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.155] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.155] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.155] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.156] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.156] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.156] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.156] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.157] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.157] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.157] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.157] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.158] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.158] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.158] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.158] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.158] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.158] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.159] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.159] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.159] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.159] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.159] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.159] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.160] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.160] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.160] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.160] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.161] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.161] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.161] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.161] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.161] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.161] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.162] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.162] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.162] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.162] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.162] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.162] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.163] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.163] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.163] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.163] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.164] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.164] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.164] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.164] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.164] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.164] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.164] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.164] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.165] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.165] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.165] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.165] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.166] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.166] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.166] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.166] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.167] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.167] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.167] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.167] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.167] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.167] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.168] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.168] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.168] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.168] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.524] [debug] [gpu] [t31628] Created a 640x4096 1xMSAA color render target with guest format 0 at EDRAM base 1024
+[2026-12-27 14:39:09.781] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.781] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.781] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.781] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.782] [debug] [krnl] [t34744] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.782] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.782] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.782] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.782] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.782] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.782] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.782] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.783] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.783] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.783] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.783] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.783] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.783] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.783] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.783] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.784] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.784] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.784] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.784] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:09.784] [debug] [krnl] [t34744] SetThreadName(26, VideoDecodeThread)
+[2026-12-27 14:39:09.788] [debug] [gpu] [t31628] Created a 1160x568 4xMSAA color render target with guest format 0 at EDRAM base 0
+[2026-12-27 14:39:09.789] [debug] [gpu] [t31628] Created a 1160x568 4xMSAA depth render target with guest format 0 at EDRAM base 1024
+[2026-12-27 14:39:10.426] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:10.426] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:10.426] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:10.426] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:11.410] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:11.410] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:11.410] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:11.410] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:12.576] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00000001, 00000001)
+[2026-12-27 14:39:12.576] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00008001, 00000000)
+[2026-12-27 14:39:12.576] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00000000, 00000000)
+[2026-12-27 14:39:12.576] [debug] [krnl] [t32976] XGIUserSetContextEx(00000001, 00000001, 00000001)
+[2026-12-27 14:39:12.576] [debug] [krnl] [t32976] XGIUserSetContextEx(00000001, 00008001, 0000000A)
+[2026-12-27 14:39:12.576] [debug] [krnl] [t32976] XGIUserSetContextEx(00000002, 00000001, 00000001)
+[2026-12-27 14:39:12.576] [debug] [krnl] [t32976] XGIUserSetContextEx(00000002, 00008001, 0000000A)
+[2026-12-27 14:39:12.576] [debug] [krnl] [t32976] XGIUserSetContextEx(00000003, 00000001, 00000001)
+[2026-12-27 14:39:12.576] [debug] [krnl] [t32976] XGIUserSetContextEx(00000003, 00008001, 0000000A)
+[2026-12-27 14:39:12.600] [debug] [krnl] [t31940] Stub XFileSectorInformation!
+[2026-12-27 14:39:12.600] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:16.972] [debug] [krnl] [t31940] Stub XFileSectorInformation!
+[2026-12-27 14:39:16.972] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:16.972] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:16.972] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:20.797] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00000001, 00000001)
+[2026-12-27 14:39:20.798] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00008001, 00000000)
+[2026-12-27 14:39:20.798] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00000000, 00000000)
+[2026-12-27 14:39:20.798] [debug] [krnl] [t32976] XGIUserSetContextEx(00000001, 00000001, 00000001)
+[2026-12-27 14:39:20.798] [debug] [krnl] [t32976] XGIUserSetContextEx(00000001, 00008001, 0000000A)
+[2026-12-27 14:39:20.798] [debug] [krnl] [t32976] XGIUserSetContextEx(00000002, 00000001, 00000001)
+[2026-12-27 14:39:20.798] [debug] [krnl] [t32976] XGIUserSetContextEx(00000002, 00008001, 0000000A)
+[2026-12-27 14:39:20.798] [debug] [krnl] [t32976] XGIUserSetContextEx(00000003, 00000001, 00000001)
+[2026-12-27 14:39:20.798] [debug] [krnl] [t32976] XGIUserSetContextEx(00000003, 00008001, 0000000A)
+[2026-12-27 14:39:21.226] [debug] [krnl] [t25460] Stub XFileSectorInformation!
+[2026-12-27 14:39:21.226] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:21.226] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:21.226] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.682] [debug] [fs] [t14280] VFS: entry not found for 'd:\data\content\recipe' (via symlink '\Device\Harddisk0\Partition1\data\content\recipe') on device '\Device\Harddisk0\Partition1'
+[2026-12-27 14:39:23.682] [warning] [krnl] [t14280] [NtCreateFile] FAILED: path='d:\data\content\recipe\createacharacter\' -> 0xc000000f
+[2026-12-27 14:39:23.682] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.682] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.682] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.682] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.683] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.683] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.683] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.683] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.683] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.683] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.683] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.683] [debug] [krnl] [t8456] Stub XFileSectorInformation!
+[2026-12-27 14:39:23.704] [debug] [fs] [t32568] VFS: entry not found for 'd:\data\fe\source\controls' (via symlink '\Device\Harddisk0\Partition1\data\fe\source\controls') on device '\Device\Harddisk0\Partition1'
+[2026-12-27 14:39:23.704] [warning] [krnl] [t32568] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\button_item2.rx2' -> 0xc000000f
+[2026-12-27 14:39:23.705] [debug] [fs] [t32568] VFS: entry not found for 'd:\data\fe\source\controls' (via symlink '\Device\Harddisk0\Partition1\data\fe\source\controls') on device '\Device\Harddisk0\Partition1'
+[2026-12-27 14:39:23.705] [warning] [krnl] [t32568] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\button_menu.rx2' -> 0xc000000f
+[2026-12-27 14:39:25.039] [debug] [krnl] [t11408] Stub XFileSectorInformation!
+[2026-12-27 14:39:25.039] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:25.039] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:25.039] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.133] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00000001, 00000001)
+[2026-12-27 14:39:29.133] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00008001, 00000000)
+[2026-12-27 14:39:29.133] [debug] [krnl] [t32976] XGIUserSetContextEx(00000000, 00000000, 00000000)
+[2026-12-27 14:39:29.133] [debug] [krnl] [t32976] XGIUserSetContextEx(00000001, 00000001, 00000001)
+[2026-12-27 14:39:29.133] [debug] [krnl] [t32976] XGIUserSetContextEx(00000001, 00008001, 0000000A)
+[2026-12-27 14:39:29.133] [debug] [krnl] [t32976] XGIUserSetContextEx(00000002, 00000001, 00000001)
+[2026-12-27 14:39:29.133] [debug] [krnl] [t32976] XGIUserSetContextEx(00000002, 00008001, 0000000A)
+[2026-12-27 14:39:29.133] [debug] [krnl] [t32976] XGIUserSetContextEx(00000003, 00000001, 00000001)
+[2026-12-27 14:39:29.133] [debug] [krnl] [t32976] XGIUserSetContextEx(00000003, 00008001, 0000000A)
+[2026-12-27 14:39:29.134] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.134] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.144] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.144] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.152] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.152] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.154] [debug] [krnl] [t32568] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.154] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.893] [debug] [krnl] [t31940] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.893] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.893] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:29.893] [debug] [krnl] [t29856] Stub XFileSectorInformation!
+[2026-12-27 14:39:32.033] [info] [core] [t21016] Window closing, shutting down...
+[2026-12-27 14:39:32.033] [debug] [sys] [t21016] KernelState::TerminateTitle
+[2026-12-27 14:39:32.036] [info] [core] [t5276] Execution complete
+[2026-12-27 14:39:32.234] [info] [core] [t21016] Title terminated; hard-exiting process.

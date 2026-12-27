@@ -18,16 +18,7 @@
 
 Results of the current version are in the [Actions](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions) of this repository, where the test package is also built.
 
-### Radeon RX 5700 XT
-
-Windows 11, driver 32.0.21045.35002, 27 December 2026.
-
-| Test | Result |
-| --- | --- |
-| GPU self test (an earlier version of the backend) | All required tests pass. The debug layer wasn't installed |
-| The game, 1×, 60 FPS mode, feature level 11_0, 100 seconds including menus and loading | 35.1 FPS on average, 8.7 FPS 1% lows, about 30 FPS in gameplay. No failed draws |
-
-That is one session, not a benchmark, and it's below the target. The current version hasn't been measured on it yet. There is no comparable Direct3D 12 result.
+The runs of the game are in the [README](../README.md#direct3d-11-test-results), and their logs and statistics in `docs/results`. `scripts/dev/update_results.py` adds new ones.
 
 ## What the synthetic tests do
 
@@ -93,10 +84,10 @@ Do this after the RX 5700 XT.
 
 - [ ] On the 5700 XT, `-FeatureLevel 11_0 -MemoryBudgetMB 1280` at 1×: `texture_bytes` settles and the frame rate holds
 - [ ] Self test on the GTX 570, with `-SkipD3D12` if Direct3D 12 fails there
-- [ ] The 512 MB buffer is created (the self test starts at all)
-- [ ] `native_2x_msaa` and `dedicated_video_memory_mb` recorded from the JSON
+- [x] The 512 MB buffer is created
+- [x] `native_2x_msaa` (true) and `dedicated_video_memory_mb` (1233) recorded from the JSON
 - [ ] The game at 1× and 30 FPS, then 60 FPS
-- [ ] `adapter_memory_used_bytes` stays below `adapter_memory_budget_bytes`
+- [x] `adapter_memory_used_bytes` stays below `adapter_memory_budget_bytes` at 1× (952 of 1099 million, 2.5 minutes)
 - [ ] PCIe Gen2 runs with `-PcieSetting Gen2`
 
 ## What to send

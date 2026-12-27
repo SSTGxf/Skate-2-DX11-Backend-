@@ -4,7 +4,39 @@ A community Windows port of the Xbox 360 version of **Skate 2**, built with [ReX
 
 **[Download Skate 2 PC for Windows](https://github.com/christianortel/skate2-recompile-pc/releases/latest)** — a compiled player package. No compiler or development tools are needed to play.
 
-> **This fork adds an experimental Direct3D 11 backend** for older GPUs (feature level 11_0), beside Direct3D 12. It passes synthetic GPU tests, and has run the game on a Radeon RX 5700 XT, but it's **not finished**: gameplay is still below 60 FPS, and most of the game hasn't been checked. See [the backend](docs/D3D11_BACKEND.md), [how to test it](docs/D3D11_TESTING.md) and [its known issues](docs/D3D11_KNOWN_ISSUES.md). The Windows test package is the **Skate2-DX11-Test-Windows-x64** artifact of the latest [GPU runtime](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions/workflows/gpu-runtime.yml) run (needs a GitHub sign-in). For playing, use the original project's release below, which has Direct3D 12 only.
+> **This fork adds an experimental Direct3D 11 backend** for older GPUs (feature level 11_0), beside Direct3D 12. It passes synthetic GPU tests, and has run the game on a Radeon RX 5700 XT and a GeForce GTX 570, but it's **not finished**: see the [results](#direct3d-11-test-results). Most of the game hasn't been checked. See [the backend](docs/D3D11_BACKEND.md), [how to test it](docs/D3D11_TESTING.md) and [its known issues](docs/D3D11_KNOWN_ISSUES.md). The Windows test package is the **Skate2-DX11-Test-Windows-x64** artifact of the latest [GPU runtime](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions/workflows/gpu-runtime.yml) run (needs a GitHub sign-in). For playing, use the original project's release below, which has Direct3D 12 only.
+
+## Direct3D 11 test results
+
+Every run of the game so far, newest first, on one PC running Windows 11. **Target: a steady 60 FPS in gameplay with 1% lows over 50 on the RX 5700 XT. Not reached yet.**
+
+<!-- results:begin -->
+| Run | GPU | API, scale, mode | Average FPS | Gameplay FPS (1% low) | Build | Notes | Files |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-27 16:58 | GTX 570 | DX11, 1×, unlimited | 16.2 | **16.2** (8.2) | 538262f | First run on this GPU. Uses 947 of 1,233 MB. Limited by the GPU, also in menus | [log](docs/results/20261227-1658-dx11.log), [stats](docs/results/20261227-1658-dx11.json), [frames](docs/results/20261227-1658-dx11.csv.gz) |
+| 2026-12-27 16:44 | RX 5700 XT | DX11, 2×, unlimited | 58.7 | **50.6** (30.6) | 538262f | Picture reported as perfect, with MSI Afterburner running. Limited by the CPU in gameplay | [log](docs/results/20261227-1644-dx11.log), [stats](docs/results/20261227-1644-dx11.json), [frames](docs/results/20261227-1644-dx11.csv.gz) |
+| 2026-12-27 16:37 | RX 5700 XT | DX11, 1×, 60 FPS | 33.4 | **29.3** (17.3) | 7bb5ab1 |  | [log](docs/results/20261227-1637-dx11.log), [stats](docs/results/20261227-1637-dx11.json), [frames](docs/results/20261227-1637-dx11.csv.gz) |
+| 2026-12-27 16:35 | RX 5700 XT | DX11, 2×, unlimited | not recorded | - | 7bb5ab1 |  | [log](docs/results/20261227-1635-dx11.log) |
+| 2026-12-27 15:03 | RX 5700 XT | DX11, 1×, 60 FPS | 35.1 | **28.3** (10.0) | 7bb5ab1 |  | [log](docs/results/20261227-1503-dx11.log), [stats](docs/results/20261227-1503-dx11.json), [frames](docs/results/20261227-1503-dx11.csv.gz) |
+| 2026-12-27 15:01 | RX 5700 XT | DX11, 2×, unlimited | not recorded | - | 7bb5ab1 | Overlay and presenting fixed | [log](docs/results/20261227-1501-dx11.log) |
+| 2026-12-27 14:39 | RX 5700 XT | DX11, 1×, 60 FPS | 2.8 | - | f68c8bb | Presenting blocked the rendering | [log](docs/results/20261227-1439-dx11.log), [stats](docs/results/20261227-1439-dx11.json), [frames](docs/results/20261227-1439-dx11.csv.gz) |
+| 2026-12-27 14:37 | RX 5700 XT | DX11, 2×, unlimited | not recorded | - | f68c8bb | Broken picture with an overlay running | [log](docs/results/20261227-1437-dx11.log) |
+| 2026-12-27 10:52 | RX 5700 XT | DX12, 2×, unlimited | not recorded | - | v0.1.1 release | Original runtime. 18.5 s creating pipelines at startup. Reported as slower than DX11, with a lot of stutter | [log](docs/results/20261227-1052-dx12.log) |
+| 2026-12-27 10:42 | RX 5700 XT | DX12, 1×, 60 FPS | not recorded | - | v0.1.1 release | Original runtime | [log](docs/results/20261227-1042-dx12.log) |
+<!-- results:end -->
+
+- **Gameplay** is the frames with more than 3,500 draws. Menus have about 1,200. The average is of the whole session, with menus and loading.
+- These are play sessions, not controlled benchmarks: the routes and lengths differ. The Direct3D 12 runs didn't record the frame rate, so there's **no measured comparison between the two APIs yet**.
+- A 60 FPS mode run drops to 30 whenever frames take slightly more than 16.7 ms.
+- `frames` is one row per frame, as compressed CSV. Names of audio devices are removed from the logs. How to read the numbers is in [benchmarking](docs/BENCHMARKING.md).
+
+Synthetic GPU tests, without the game:
+
+| GPU | Result |
+| --- | --- |
+| Software (WARP), on every push | [Latest runs](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions/workflows/gpu-runtime.yml), with the test reports as artifacts |
+| RX 5700 XT | All required tests passed on 27 December 2026, with an early version |
+| GTX 570 | Not run yet |
 
 ## Getting started
 

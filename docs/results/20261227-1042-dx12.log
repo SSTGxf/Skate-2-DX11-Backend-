@@ -1,0 +1,187 @@
+[2026-12-27 10:42:09.810] [info] [core] [t30840] Automatic high-performance GPU selection: DXGI adapter 0
+[2026-12-27 10:42:09.810] [info] [core] [t30840] Skate 2 frame-rate mode: 60 (guest refresh 60.000000 Hz; clocks unchanged)
+[2026-12-27 10:42:09.810] [warning] [core] [t30840] Skate 2 mode 60 is experimental: higher-rate simulation, replay, animation and audio timing remain under validation.
+[2026-12-27 10:42:10.479] [info] [gpu] [t30840] DXGI adapter: AMD Radeon RX 5700 XT (vendor 0x1002, device 0x731F)
+[2026-12-27 10:42:10.799] [info] [gpu] [t30840] Direct3D 12 device and OS features:
+* Max GPU virtual address bits per resource: 44
+* Non-zeroed heap creation: yes
+* Pixel-shader-specified stencil reference: yes
+* Programmable sample positions: tier 2
+* Rasterizer-ordered views: yes
+* Resource binding: tier 3
+* Tiled resources: tier 4
+* Unaligned block-compressed textures: yes
+[2026-12-27 10:42:10.928] [info] [sys] [t30840] Guest memory arena mapped: virtual base 0x0000000100000000, physical base 0x0000000200000000
+[2026-12-27 10:42:10.989] [info] [core] [t30840] Function table initialized for module: code=82310000-82D09958, image=82000000-82F10000
+[2026-12-27 10:42:11.148] [warning] [core] [t30840] SDL GameControllerDB: file 'gamecontrollerdb.txt' does not exist.
+[2026-12-27 10:42:11.148] [info] [core] [t30840] SDL input driver initialized successfully
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting async_shader_compilation=false
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting readback_resolve=none
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting readback_memexport=true
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting readback_memexport_fast=true
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting clear_memory_page_state=true
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting render_target_path_d3d12=rov
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting vsync=true
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting video_mode_refresh_rate=60.000000
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting d3d12_present_idleclean_sync=true
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting skate2_frame_rate=60
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting resolution_scale=1
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting draw_resolution_scale_x=1
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Graphics setting draw_resolution_scale_y=1
+[2026-12-27 10:42:11.273] [info] [core] [t30840] Initializing shader storage for title 4541087F...
+[2026-12-27 10:42:12.897] [warning] [krnl] [t32396] [NtCreateFile] FAILED: path='d:\data\audio\french\' -> 0xc000000f
+[2026-12-27 10:42:12.897] [warning] [fs] [t32396] VFS: 'dlcbig:\data\audio\french\' -> [no device]
+[2026-12-27 10:42:12.897] [error] [fs] [t32396] ResolvePath(dlcbig:\data\audio\french\) failed - device not found
+[2026-12-27 10:42:12.897] [info] [gpu] [t32396] SetInterruptCallback(823A67B8, 40002980)
+[2026-12-27 10:42:12.898] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=1 target=0 completed_before=0 completed_after=0 waited_us=0 skipped_reason=no_submitted_frame hits=1 synchronized=0 wait_calls=0 already_complete=0 skipped=1 failed=0 total_waited_us=0 skipped_by_reason=[removed:0,fence:0,empty:1,frame:0,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:12.965] [info] [core] [t32396] SDL OnControllerDeviceAdded: "Xbox One Controller", JoystickType(1), GameControllerType(3), VendorID(0x045E), ProductID(0x02FF)
+[2026-12-27 10:42:12.965] [info] [core] [t32396] SDL OnControllerDeviceAdded: connection order 0, device 1.
+[2026-12-27 10:42:15.109] [warning] [krnl] [t32396] IoDismountVolumeByFileHandle(0xf800020c) - stub
+[2026-12-27 10:42:15.109] [warning] [krnl] [t32396] IoDismountVolumeByFileHandle(0xf800020c) - stub
+[2026-12-27 10:42:15.110] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=3 target=2 completed_before=0 completed_after=2 waited_us=691 skipped_reason=none hits=8 synchronized=1 wait_calls=1 already_complete=0 skipped=7 failed=0 total_waited_us=691 skipped_by_reason=[removed:0,fence:0,empty:7,frame:0,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:15.110] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=3 target=2 completed_before=2 completed_after=2 waited_us=0 skipped_reason=frame_open hits=9 synchronized=1 wait_calls=1 already_complete=0 skipped=8 failed=0 total_waited_us=691 skipped_by_reason=[removed:0,fence:0,empty:7,frame:1,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:15.137] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=4 target=3 completed_before=2 completed_after=3 waited_us=1240 skipped_reason=none hits=12 synchronized=2 wait_calls=2 already_complete=0 skipped=10 failed=0 total_waited_us=1931 skipped_by_reason=[removed:0,fence:0,empty:7,frame:3,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:15.153] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=5 target=4 completed_before=3 completed_after=4 waited_us=1194 skipped_reason=none hits=16 synchronized=3 wait_calls=3 already_complete=0 skipped=13 failed=0 total_waited_us=3125 skipped_by_reason=[removed:0,fence:0,empty:7,frame:6,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:15.170] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=6 target=5 completed_before=4 completed_after=5 waited_us=1289 skipped_reason=none hits=20 synchronized=4 wait_calls=4 already_complete=0 skipped=16 failed=0 total_waited_us=4414 skipped_by_reason=[removed:0,fence:0,empty:7,frame:9,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:15.345] [info] [apu] [t1984] audio endpoint '(removed)': 2 ch, 48000 Hz, format 0x8120; submitting 2 ch
+[2026-12-27 10:42:15.345] [info] [apu] [t1984] audio output routing: follows system default
+[2026-12-27 10:42:15.348] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=7 target=6 completed_before=5 completed_after=6 waited_us=1297 skipped_reason=none hits=24 synchronized=5 wait_calls=5 already_complete=0 skipped=19 failed=0 total_waited_us=5711 skipped_by_reason=[removed:0,fence:0,empty:7,frame:12,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:15.352] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=8 target=7 completed_before=6 completed_after=7 waited_us=1262 skipped_reason=none hits=28 synchronized=6 wait_calls=6 already_complete=0 skipped=22 failed=0 total_waited_us=6973 skipped_by_reason=[removed:0,fence:0,empty:7,frame:15,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:15.365] [warning] [krnl] [t1984] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 10:42:15.369] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=9 target=8 completed_before=7 completed_after=8 waited_us=1268 skipped_reason=none hits=32 synchronized=7 wait_calls=7 already_complete=0 skipped=25 failed=0 total_waited_us=8241 skipped_by_reason=[removed:0,fence:0,empty:7,frame:18,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:15.386] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=10 target=9 completed_before=8 completed_after=9 waited_us=1282 skipped_reason=none hits=36 synchronized=8 wait_calls=8 already_complete=0 skipped=28 failed=0 total_waited_us=9523 skipped_by_reason=[removed:0,fence:0,empty:7,frame:21,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:15.510] [warning] [krnl] [t1984] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 10:42:42.676] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=37 target=36 completed_before=34 completed_after=34 waited_us=0 skipped_reason=frame_open hits=600 synchronized=23 wait_calls=16 already_complete=7 skipped=577 failed=0 total_waited_us=52807 skipped_by_reason=[removed:0,fence:0,empty:7,frame:570,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:42.776] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=63 target=62 completed_before=62 completed_after=62 waited_us=0 skipped_reason=frame_open hits=1200 synchronized=35 wait_calls=22 already_complete=13 skipped=1165 failed=0 total_waited_us=97628 skipped_by_reason=[removed:0,fence:0,empty:7,frame:1158,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:42.864] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=90 target=89 completed_before=88 completed_after=88 waited_us=0 skipped_reason=frame_open hits=1800 synchronized=45 wait_calls=27 already_complete=18 skipped=1755 failed=0 total_waited_us=150927 skipped_by_reason=[removed:0,fence:0,empty:7,frame:1748,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:42.956] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=115 target=114 completed_before=112 completed_after=112 waited_us=0 skipped_reason=frame_open hits=2400 synchronized=55 wait_calls=32 already_complete=23 skipped=2345 failed=0 total_waited_us=191882 skipped_by_reason=[removed:0,fence:0,empty:7,frame:2338,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:43.056] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=141 target=140 completed_before=139 completed_after=139 waited_us=0 skipped_reason=frame_open hits=3000 synchronized=67 wait_calls=38 already_complete=29 skipped=2933 failed=0 total_waited_us=207407 skipped_by_reason=[removed:0,fence:0,empty:7,frame:2926,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:43.143] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=168 target=167 completed_before=165 completed_after=165 waited_us=0 skipped_reason=frame_open hits=3600 synchronized=77 wait_calls=43 already_complete=34 skipped=3523 failed=0 total_waited_us=235747 skipped_by_reason=[removed:0,fence:0,empty:7,frame:3516,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:43.162] [warning] [krnl] [t32396] [NtCreateFile] FAILED: path='d:\data\content\recipe\createacharacter\' -> 0xc000000f
+[2026-12-27 10:42:43.169] [warning] [krnl] [t24484] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\button_item2.rx2' -> 0xc000000f
+[2026-12-27 10:42:43.170] [warning] [krnl] [t24484] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\button_menu.rx2' -> 0xc000000f
+[2026-12-27 10:42:43.243] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=194 target=193 completed_before=193 completed_after=193 waited_us=0 skipped_reason=frame_open hits=4200 synchronized=89 wait_calls=49 already_complete=40 skipped=4111 failed=0 total_waited_us=284004 skipped_by_reason=[removed:0,fence:0,empty:7,frame:4104,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:43.331] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=221 target=220 completed_before=219 completed_after=219 waited_us=0 skipped_reason=frame_open hits=4800 synchronized=99 wait_calls=54 already_complete=45 skipped=4701 failed=0 total_waited_us=335663 skipped_by_reason=[removed:0,fence:0,empty:7,frame:4694,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:43.425] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=245 target=244 completed_before=242 completed_after=242 waited_us=0 skipped_reason=frame_open hits=5400 synchronized=109 wait_calls=59 already_complete=50 skipped=5291 failed=0 total_waited_us=366226 skipped_by_reason=[removed:0,fence:0,empty:7,frame:5284,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:43.525] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=271 target=270 completed_before=268 completed_after=268 waited_us=0 skipped_reason=frame_open hits=6000 synchronized=121 wait_calls=65 already_complete=56 skipped=5879 failed=0 total_waited_us=394612 skipped_by_reason=[removed:0,fence:0,empty:7,frame:5872,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:43.612] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=295 target=294 completed_before=292 completed_after=292 waited_us=0 skipped_reason=frame_open hits=6600 synchronized=131 wait_calls=70 already_complete=61 skipped=6469 failed=0 total_waited_us=427984 skipped_by_reason=[removed:0,fence:0,empty:7,frame:6462,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:43.712] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=322 target=321 completed_before=321 completed_after=321 waited_us=0 skipped_reason=frame_open hits=7200 synchronized=143 wait_calls=76 already_complete=67 skipped=7057 failed=0 total_waited_us=486566 skipped_by_reason=[removed:0,fence:0,empty:7,frame:7050,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:43.805] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=349 target=348 completed_before=347 completed_after=347 waited_us=0 skipped_reason=frame_open hits=7800 synchronized=153 wait_calls=81 already_complete=72 skipped=7647 failed=0 total_waited_us=535881 skipped_by_reason=[removed:0,fence:0,empty:7,frame:7640,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:43.891] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=374 target=373 completed_before=371 completed_after=371 waited_us=0 skipped_reason=frame_open hits=8400 synchronized=163 wait_calls=86 already_complete=77 skipped=8237 failed=0 total_waited_us=551690 skipped_by_reason=[removed:0,fence:0,empty:7,frame:8230,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:43.991] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=403 target=402 completed_before=401 completed_after=401 waited_us=0 skipped_reason=frame_open hits=9000 synchronized=175 wait_calls=92 already_complete=83 skipped=8825 failed=0 total_waited_us=579507 skipped_by_reason=[removed:0,fence:0,empty:7,frame:8818,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:44.078] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=429 target=428 completed_before=426 completed_after=426 waited_us=0 skipped_reason=frame_open hits=9600 synchronized=185 wait_calls=97 already_complete=88 skipped=9415 failed=0 total_waited_us=610761 skipped_by_reason=[removed:0,fence:0,empty:7,frame:9408,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:44.178] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=456 target=455 completed_before=455 completed_after=455 waited_us=0 skipped_reason=frame_open hits=10200 synchronized=197 wait_calls=103 already_complete=94 skipped=10003 failed=0 total_waited_us=664592 skipped_by_reason=[removed:0,fence:0,empty:7,frame:9996,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:44.272] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=482 target=481 completed_before=480 completed_after=480 waited_us=0 skipped_reason=frame_open hits=10800 synchronized=207 wait_calls=108 already_complete=99 skipped=10593 failed=0 total_waited_us=710205 skipped_by_reason=[removed:0,fence:0,empty:7,frame:10586,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:44.368] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=506 target=505 completed_before=503 completed_after=503 waited_us=0 skipped_reason=frame_open hits=11400 synchronized=217 wait_calls=113 already_complete=104 skipped=11183 failed=0 total_waited_us=738805 skipped_by_reason=[removed:0,fence:0,empty:7,frame:11176,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:44.461] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=534 target=533 completed_before=532 completed_after=532 waited_us=0 skipped_reason=frame_open hits=12000 synchronized=229 wait_calls=119 already_complete=110 skipped=11771 failed=0 total_waited_us=783461 skipped_by_reason=[removed:0,fence:0,empty:7,frame:11764,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:44.546] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=558 target=557 completed_before=555 completed_after=555 waited_us=0 skipped_reason=frame_open hits=12600 synchronized=239 wait_calls=124 already_complete=115 skipped=12361 failed=0 total_waited_us=832381 skipped_by_reason=[removed:0,fence:0,empty:7,frame:12354,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:44.646] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=586 target=585 completed_before=584 completed_after=584 waited_us=0 skipped_reason=frame_open hits=13200 synchronized=251 wait_calls=130 already_complete=121 skipped=12949 failed=0 total_waited_us=897898 skipped_by_reason=[removed:0,fence:0,empty:7,frame:12942,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:44.742] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=610 target=609 completed_before=608 completed_after=608 waited_us=0 skipped_reason=frame_open hits=13800 synchronized=261 wait_calls=135 already_complete=126 skipped=13539 failed=0 total_waited_us=934257 skipped_by_reason=[removed:0,fence:0,empty:7,frame:13532,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:44.842] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=636 target=635 completed_before=635 completed_after=635 waited_us=0 skipped_reason=none hits=14400 synchronized=273 wait_calls=141 already_complete=132 skipped=14127 failed=0 total_waited_us=977509 skipped_by_reason=[removed:0,fence:0,empty:7,frame:14120,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:44.928] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=663 target=662 completed_before=661 completed_after=661 waited_us=0 skipped_reason=frame_open hits=15000 synchronized=283 wait_calls=146 already_complete=137 skipped=14717 failed=0 total_waited_us=1020175 skipped_by_reason=[removed:0,fence:0,empty:7,frame:14710,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:45.014] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=688 target=687 completed_before=685 completed_after=685 waited_us=0 skipped_reason=frame_open hits=15600 synchronized=293 wait_calls=151 already_complete=142 skipped=15307 failed=0 total_waited_us=1070054 skipped_by_reason=[removed:0,fence:0,empty:7,frame:15300,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:45.124] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=715 target=714 completed_before=713 completed_after=713 waited_us=0 skipped_reason=frame_open hits=16200 synchronized=305 wait_calls=157 already_complete=148 skipped=15895 failed=0 total_waited_us=1116749 skipped_by_reason=[removed:0,fence:0,empty:7,frame:15888,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:45.211] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=742 target=741 completed_before=739 completed_after=739 waited_us=0 skipped_reason=frame_open hits=16800 synchronized=315 wait_calls=162 already_complete=153 skipped=16485 failed=0 total_waited_us=1149967 skipped_by_reason=[removed:0,fence:0,empty:7,frame:16478,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:45.311] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=767 target=766 completed_before=766 completed_after=766 waited_us=0 skipped_reason=frame_open hits=17400 synchronized=327 wait_calls=168 already_complete=159 skipped=17073 failed=0 total_waited_us=1201024 skipped_by_reason=[removed:0,fence:0,empty:7,frame:17066,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:42:45.405] [info] [gpu] [t31972] Present idle-clean diagnostic: value=00020000 current=794 target=793 completed_before=792 completed_after=792 waited_us=0 skipped_reason=frame_open hits=18000 synchronized=337 wait_calls=173 already_complete=164 skipped=17663 failed=0 total_waited_us=1247641 skipped_by_reason=[removed:0,fence:0,empty:7,frame:17656,submission:0,query:0,scratch:0,queue:0]
+[2026-12-27 10:43:11.241] [warning] [krnl] [t1984] [NtCreateFile] FAILED: path='d:\data\content\global_locators\' -> 0xc000000f
+[2026-12-27 10:43:25.254] [warning] [krnl] [t29044] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 10:43:25.370] [warning] [krnl] [t29044] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 10:43:25.574] [warning] [krnl] [t32396] [NtCreateFile] FAILED: path='d:\data\fe\languages\english\' -> 0xc000000f
+[2026-12-27 10:43:25.625] [warning] [krnl] [t32396] [NtCreateFile] FAILED: path='d:\data\fe\subtitles\' -> 0xc000000f
+[2026-12-27 10:43:25.659] [warning] [krnl] [t32396] [NtCreateFile] FAILED: path='d:\data\content\global_locators\' -> 0xc000000f
+[2026-12-27 10:43:28.064] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\DELETE.I' -> 0xc000000f
+[2026-12-27 10:43:28.065] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\DELETE.H' -> 0xc000000f
+[2026-12-27 10:43:28.065] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\DELETE.B' -> 0xc000000f
+[2026-12-27 10:43:28.067] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\DELETE2.P' -> 0xc000000f
+[2026-12-27 10:43:28.091] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\DELETE.P' -> 0xc000000f
+[2026-12-27 10:43:28.115] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\INDEX' -> 0xc000000f
+[2026-12-27 10:43:28.115] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1.H' -> 0xc000000f
+[2026-12-27 10:43:28.116] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\2.H' -> 0xc000000f
+[2026-12-27 10:43:28.117] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\3.H' -> 0xc000000f
+[2026-12-27 10:43:28.117] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\4.H' -> 0xc000000f
+[2026-12-27 10:43:28.118] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\5.H' -> 0xc000000f
+[2026-12-27 10:43:28.119] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\6.H' -> 0xc000000f
+[2026-12-27 10:43:28.119] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\7.H' -> 0xc000000f
+[2026-12-27 10:43:28.120] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\8.H' -> 0xc000000f
+[2026-12-27 10:43:28.121] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\9.H' -> 0xc000000f
+[2026-12-27 10:43:28.121] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\A.H' -> 0xc000000f
+[2026-12-27 10:43:28.122] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\B.H' -> 0xc000000f
+[2026-12-27 10:43:28.123] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\C.H' -> 0xc000000f
+[2026-12-27 10:43:28.123] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\D.H' -> 0xc000000f
+[2026-12-27 10:43:28.126] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\E.H' -> 0xc000000f
+[2026-12-27 10:43:28.127] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\F.H' -> 0xc000000f
+[2026-12-27 10:43:28.128] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\10.H' -> 0xc000000f
+[2026-12-27 10:43:28.129] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\11.H' -> 0xc000000f
+[2026-12-27 10:43:28.130] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\12.H' -> 0xc000000f
+[2026-12-27 10:43:28.131] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\13.H' -> 0xc000000f
+[2026-12-27 10:43:28.132] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\14.H' -> 0xc000000f
+[2026-12-27 10:43:28.133] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\15.H' -> 0xc000000f
+[2026-12-27 10:43:28.133] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\16.H' -> 0xc000000f
+[2026-12-27 10:43:28.134] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\17.H' -> 0xc000000f
+[2026-12-27 10:43:28.135] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\18.H' -> 0xc000000f
+[2026-12-27 10:43:28.136] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\19.H' -> 0xc000000f
+[2026-12-27 10:43:28.137] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1A.H' -> 0xc000000f
+[2026-12-27 10:43:28.137] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1B.H' -> 0xc000000f
+[2026-12-27 10:43:28.138] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1C.H' -> 0xc000000f
+[2026-12-27 10:43:28.139] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1D.H' -> 0xc000000f
+[2026-12-27 10:43:28.140] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1E.H' -> 0xc000000f
+[2026-12-27 10:43:28.141] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1F.H' -> 0xc000000f
+[2026-12-27 10:43:28.144] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\20.H' -> 0xc000000f
+[2026-12-27 10:43:28.147] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\21.H' -> 0xc000000f
+[2026-12-27 10:43:28.148] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\22.H' -> 0xc000000f
+[2026-12-27 10:43:28.149] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\23.H' -> 0xc000000f
+[2026-12-27 10:43:28.150] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1.B' -> 0xc000000f
+[2026-12-27 10:43:28.151] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\2.B' -> 0xc000000f
+[2026-12-27 10:43:28.153] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\3.B' -> 0xc000000f
+[2026-12-27 10:43:28.155] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\4.B' -> 0xc000000f
+[2026-12-27 10:43:28.157] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\5.B' -> 0xc000000f
+[2026-12-27 10:43:28.159] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\6.B' -> 0xc000000f
+[2026-12-27 10:43:28.160] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\7.B' -> 0xc000000f
+[2026-12-27 10:43:28.162] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\8.B' -> 0xc000000f
+[2026-12-27 10:43:28.164] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\9.B' -> 0xc000000f
+[2026-12-27 10:43:28.166] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\A.B' -> 0xc000000f
+[2026-12-27 10:43:28.168] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\B.B' -> 0xc000000f
+[2026-12-27 10:43:28.170] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\C.B' -> 0xc000000f
+[2026-12-27 10:43:28.172] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\D.B' -> 0xc000000f
+[2026-12-27 10:43:28.173] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\E.B' -> 0xc000000f
+[2026-12-27 10:43:28.178] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\F.B' -> 0xc000000f
+[2026-12-27 10:43:28.180] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\10.B' -> 0xc000000f
+[2026-12-27 10:43:28.182] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\11.B' -> 0xc000000f
+[2026-12-27 10:43:28.184] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\12.B' -> 0xc000000f
+[2026-12-27 10:43:28.186] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\13.B' -> 0xc000000f
+[2026-12-27 10:43:28.187] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\14.B' -> 0xc000000f
+[2026-12-27 10:43:28.189] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\15.B' -> 0xc000000f
+[2026-12-27 10:43:28.190] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\16.B' -> 0xc000000f
+[2026-12-27 10:43:28.192] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\17.B' -> 0xc000000f
+[2026-12-27 10:43:28.194] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\18.B' -> 0xc000000f
+[2026-12-27 10:43:28.196] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\19.B' -> 0xc000000f
+[2026-12-27 10:43:28.198] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1A.B' -> 0xc000000f
+[2026-12-27 10:43:28.200] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1B.B' -> 0xc000000f
+[2026-12-27 10:43:28.202] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1C.B' -> 0xc000000f
+[2026-12-27 10:43:28.203] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1D.B' -> 0xc000000f
+[2026-12-27 10:43:28.205] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1E.B' -> 0xc000000f
+[2026-12-27 10:43:28.207] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\1F.B' -> 0xc000000f
+[2026-12-27 10:43:28.208] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\20.B' -> 0xc000000f
+[2026-12-27 10:43:28.210] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\21.B' -> 0xc000000f
+[2026-12-27 10:43:28.212] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\22.B' -> 0xc000000f
+[2026-12-27 10:43:28.214] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\23.B' -> 0xc000000f
+[2026-12-27 10:43:28.215] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\RMCDEL' -> 0xc000000f
+[2026-12-27 10:43:28.259] [warning] [krnl] [t30852] NtSetInformationFile set deleting flag for DELETE.B on close to: true
+[2026-12-27 10:43:28.259] [warning] [krnl] [t30852] NtSetInformationFile set deleting flag for DELETE.H on close to: true
+[2026-12-27 10:43:28.259] [warning] [krnl] [t30852] NtSetInformationFile set deleting flag for DELETE.I on close to: true
+[2026-12-27 10:43:28.259] [warning] [krnl] [t30852] NtSetInformationFile set deleting flag for DELETE.P on close to: true
+[2026-12-27 10:43:28.274] [warning] [krnl] [t30852] NtSetInformationFile set deleting flag for DELETE2.P on close to: true
+[2026-12-27 10:43:28.274] [warning] [krnl] [t30852] NtSetInformationFile set deleting flag for RMCDEL on close to: true
+[2026-12-27 10:43:28.329] [warning] [krnl] [t30852] [NtCreateFile] FAILED: path='rmcsave:\SKATER.P' -> 0xc000000f
+[2026-12-27 10:43:28.353] [warning] [krnl] [t30852] NtSetInformationFile set deleting flag for RMCDEL on close to: true
+[2026-12-27 10:45:13.134] [warning] [krnl] [t32396] [NtCreateFile] FAILED: path='d:\data\content\recipe\createacharacter\' -> 0xc000000f
+[2026-12-27 10:45:13.840] [warning] [krnl] [t24484] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\image_renderer' -> 0xc000000f
+[2026-12-27 10:45:13.840] [warning] [krnl] [t24484] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\highlight_slider' -> 0xc000000f
+[2026-12-27 10:45:13.841] [warning] [krnl] [t24484] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\highlight_category' -> 0xc000000f
+[2026-12-27 10:45:13.841] [warning] [krnl] [t24484] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\highlight_selector' -> 0xc000000f
+[2026-12-27 10:45:13.842] [warning] [krnl] [t24484] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\basic_slider' -> 0xc000000f
+[2026-12-27 10:50:39.688] [warning] [krnl] [t3908] NtSetInformationFile set deleting flag for RMCDEL on close to: true
+[2026-12-27 10:52:15.040] [info] [core] [t30840] Window closing, shutting down...
+[2026-12-27 10:52:15.043] [info] [core] [t16104] Execution complete
+[2026-12-27 10:52:15.240] [info] [core] [t30840] Title terminated; hard-exiting process.

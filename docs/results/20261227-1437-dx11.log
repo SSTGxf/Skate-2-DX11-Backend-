@@ -1,0 +1,53 @@
+[2026-12-27 14:37:24.143] [info] [core] [t35156] Automatic high-performance GPU selection: DXGI adapter 0
+[2026-12-27 14:37:24.143] [info] [core] [t35156] Skate 2 frame-rate mode: unlimited (guest refresh 60.000000 Hz; clocks unchanged)
+[2026-12-27 14:37:24.144] [warning] [core] [t35156] Skate 2 mode unlimited is experimental: higher-rate simulation, replay, animation and audio timing remain under validation.
+[2026-12-27 14:37:24.955] [info] [sys] [t35156] GPU plugin 'xenos': graphics backend 'd3d11'
+[2026-12-27 14:37:24.973] [info] [gpu] [t35156] DXGI adapter: AMD Radeon RX 5700 XT (vendor 0x1002, device 0x731F)
+[2026-12-27 14:37:25.039] [info] [gpu] [t35156] Direct3D 11 device:
+* Feature level: 11_0 (compatibility mode, no optional features used)
+* Driver: 32.0.21045.35002
+* Dedicated video memory: 8151 MB
+* Stencil reference output from pixel shaders: no
+* Debug layer: no
+* Driver command lists: no (emulated)
+* Driver concurrent creates: yes
+* R10G10B10A2_UNORM typed UAV store: yes
+* DXGI 1.2 factory: yes
+[2026-12-27 14:37:25.116] [info] [core] [t35156] D3D11Presenter: 1680x1050 FLIP_DISCARD swap chain with tearing
+[2026-12-27 14:37:25.117] [info] [sys] [t35156] Guest memory arena mapped: virtual base 0x0000000200000000, physical base 0x0000000300000000
+[2026-12-27 14:37:25.168] [info] [core] [t35156] Function table initialized for module: code=82310000-82D09958, image=82000000-82F10000
+[2026-12-27 14:37:25.176] [info] [gpu] [t35692] D3D11RenderTargetCache: host render targets, 2x2 resolution scale, native 2x MSAA, stencil transfers in eight passes
+[2026-12-27 14:37:25.305] [warning] [core] [t35156] SDL GameControllerDB: file 'gamecontrollerdb.txt' does not exist.
+[2026-12-27 14:37:25.305] [info] [core] [t35156] SDL input driver initialized successfully
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting async_shader_compilation=false
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting readback_resolve=none
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting readback_memexport=true
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting readback_memexport_fast=true
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting clear_memory_page_state=true
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting render_target_path_d3d12=rov
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting vsync=true
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting video_mode_refresh_rate=60.000000
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting d3d12_present_idleclean_sync=true
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting skate2_frame_rate=unlimited
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting resolution_scale=1
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting draw_resolution_scale_x=2
+[2026-12-27 14:37:25.482] [info] [core] [t35156] Graphics setting draw_resolution_scale_y=2
+[2026-12-27 14:37:25.483] [info] [core] [t35156] Initializing shader storage for title 4541087F...
+[2026-12-27 14:37:25.596] [warning] [krnl] [t31436] [NtCreateFile] FAILED: path='d:\data\audio\french\' -> 0xc000000f
+[2026-12-27 14:37:25.596] [warning] [fs] [t31436] VFS: 'dlcbig:\data\audio\french\' -> [no device]
+[2026-12-27 14:37:25.596] [error] [fs] [t31436] ResolvePath(dlcbig:\data\audio\french\) failed - device not found
+[2026-12-27 14:37:25.596] [info] [gpu] [t31436] SetInterruptCallback(823A67B8, 40002980)
+[2026-12-27 14:37:25.681] [info] [core] [t31436] SDL OnControllerDeviceAdded: "Xbox One Controller", JoystickType(1), GameControllerType(3), VendorID(0x045E), ProductID(0x02FF)
+[2026-12-27 14:37:25.682] [info] [core] [t31436] SDL OnControllerDeviceAdded: connection order 0, device 1.
+[2026-12-27 14:37:25.821] [warning] [krnl] [t31436] IoDismountVolumeByFileHandle(0xf800020c) - stub
+[2026-12-27 14:37:25.822] [warning] [krnl] [t31436] IoDismountVolumeByFileHandle(0xf800020c) - stub
+[2026-12-27 14:37:25.974] [info] [apu] [t19592] audio endpoint '(removed)': 2 ch, 48000 Hz, format 0x8120; submitting 2 ch
+[2026-12-27 14:37:25.974] [info] [apu] [t19592] audio output routing: follows system default
+[2026-12-27 14:37:26.002] [warning] [krnl] [t19592] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 14:37:26.206] [warning] [krnl] [t19592] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 14:37:43.106] [warning] [krnl] [t31436] [NtCreateFile] FAILED: path='d:\data\content\recipe\createacharacter\' -> 0xc000000f
+[2026-12-27 14:37:43.127] [warning] [krnl] [t35680] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\button_item2.rx2' -> 0xc000000f
+[2026-12-27 14:37:43.128] [warning] [krnl] [t35680] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\button_menu.rx2' -> 0xc000000f
+[2026-12-27 14:38:56.869] [info] [core] [t35156] Window closing, shutting down...
+[2026-12-27 14:38:56.871] [info] [core] [t35260] Execution complete
+[2026-12-27 14:38:57.070] [info] [core] [t35156] Title terminated; hard-exiting process.
