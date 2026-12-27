@@ -40,28 +40,7 @@ jobs:
           if (-not (Test-Path (Join-Path $target 'bin\clang.exe'))) { throw 'LLVM was not installed.' }
       - name: Build
         run: .\scripts\Build-Skate2GpuRuntime.ps1 -Jobs 4
-      - name: Debug
-        run: |
-          $ErrorActionPreference = 'Continue'
-          cd tools\rexglue-sdk-source\out\win-amd64\Release
-          function T([string[]]$a) {
-            "=== $a"
-            Remove-Item gpu_backend_test*.log -ErrorAction SilentlyContinue
-            & .\gpu_backend_test.exe @a 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch 'passed$' -or $_ -match 'scenes' } | Select-Object -First 30
-            Get-Content gpu_backend_test.log | Where-Object { $_ -match '\[(error|warning|critical)\]' } | Select-Object -First 25
-          }
-          T '--test_backend=d3d11','--d3d11_adapter=-2','--d3d11_debug=true'
-          T '--test_backend=d3d11','--d3d11_adapter=-2','--d3d11_debug=true','--draw_resolution_scale_x=2','--draw_resolution_scale_y=2'
-          $d='--test_backend=d3d12','--d3d12_adapter=-2','--async_shader_compilation=false'
-          T ($d + '--render_target_path_d3d12=rtv','--d3d12_debug=true')
-          T ($d + '--render_target_path_d3d12=rtv','--d3d12_tiled_shared_memory=false')
-          T ($d + '--render_target_path_d3d12=rov','--d3d12_tiled_shared_memory=false','--test_filter=indexed')
-          T ($d + '--render_target_path_d3d12=rtv','--d3d12_tiled_shared_memory=false','--draw_resolution_scale_x=2','--draw_resolution_scale_y=2')
-          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
-          & $cdb -g -G -c '.lines;kn 40;q' .\gpu_backend_test.exe @d --render_target_path_d3d12=rov 2>&1 | Where-Object { $_ -notmatch 'ModLoad|NatVis' } | Select-Object -Last 60
-          exit 0
       - name: Test on WARP
-        if: false
         id: tests
         run: .\scripts\Test-Skate2Gpu.ps1 -BinaryDirectory tools\rexglue-sdk-source\out\win-amd64\Release -ReportDirectory reports\gpu -Warp
       - name: Check launchers

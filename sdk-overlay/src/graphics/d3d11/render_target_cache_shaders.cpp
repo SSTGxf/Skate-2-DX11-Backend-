@@ -735,7 +735,10 @@ void D3D11RenderTargetCache::BuildTransferShader(TransferShaderKey key) {
                         : (key.host_depth_source_msaa_samples != xenos::MsaaSamples::k1X
                                ? dxbc::ResourceDimension::kTexture2DMS
                                : dxbc::ResourceDimension::kTexture2D),
-                    dxbc::ResourceReturnTypeX4Token(dxbc::ResourceReturnType::kFloat),
+                    // The type must match that of the bound view.
+                    dxbc::ResourceReturnTypeX4Token(key.host_depth_source_is_copy
+                                                        ? dxbc::ResourceReturnType::kUInt
+                                                        : dxbc::ResourceReturnType::kFloat),
                     dxbc::Src::T(dxbc::Src::Dcl, srv_index_host_depth,
                                  kTransferSRVRegisterHostDepth, kTransferSRVRegisterHostDepth));
   }

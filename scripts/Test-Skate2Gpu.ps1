@@ -47,9 +47,9 @@ function Invoke-Test([string]$Name, [string]$Program, [string[]]$Arguments, [boo
         $logCopy = Join-Path $ReportDirectory "$Name.log"
         Move-Item -LiteralPath $testLog -Destination $logCopy -Force
         # Ended without reaching its own result.
-        if ($process.ExitCode -notin 0, 1) {
+        if ($timedOut -or $process.ExitCode -notin 0, 1) {
             Write-Host '     Last output:'
-            @($text -split "`r?`n") + @(Get-Content -LiteralPath $logCopy) | Select-Object -Last 45 | ForEach-Object { Write-Host "       $_" }
+            @($text -split "`r?`n") + @(Get-Content -LiteralPath $logCopy | Where-Object { $_ -notmatch 'unknown register' }) | Select-Object -Last 45 | ForEach-Object { Write-Host "       $_" }
         }
     }
     $rows.Add([ordered]@{ Name = $Name; Passed = $passed; Required = $Required; ExitCode = $process.ExitCode; Summary = $lines })
@@ -62,15 +62,30 @@ foreach ($scale in $Scales) {
     $d3d11 = $common + @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex")
     Invoke-Test "d3d11-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @("--test_output=out-d3d11-${scale}x", "--gpu_telemetry_json=d3d11-${scale}x.json"))
     Invoke-Test "d3d11-max-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_feature_level=max'))
-    if (-not $SkipD3D12) {
+    # Tiled resources, which Direct3D 12 uses for scaling, don't work in WARP on Windows Server
+    # 2022, and rasterizer ordered views are too slow there.
+    if (-not $SkipD3D12 -and -not ($Warp -and $scale -gt 1)) {
         # Draws are skipped while pipelines are being created without this.
         $d3d12 = $common + @('--test_backend=d3d12', "--d3d12_adapter=$adapterIndex", '--async_shader_compilation=false')
+        if ($Warp) { $d3d12 += '--d3d12_tiled_shared_memory=false' }
         Invoke-Test "d3d12-rtv-${scale}x" 'gpu_backend_test.exe' ($d3d12 + @('--render_target_path_d3d12=rtv', "--test_output=out-d3d12-rtv-${scale}x")) $false
-        Invoke-Test "d3d12-rov-${scale}x" 'gpu_backend_test.exe' ($d3d12 + @('--render_target_path_d3d12=rov', "--test_output=out-d3d12-rov-${scale}x")) $false
+        if (-not $Warp) { Invoke-Test "d3d12-rov-${scale}x" 'gpu_backend_test.exe' ($d3d12 + @('--render_target_path_d3d12=rov', "--test_output=out-d3d12-rov-${scale}x")) $false }
         Invoke-Test "compare-rtv-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rtv-${scale}x,out-d3d11-${scale}x")
         # The two paths of Direct3D 12 themselves have differences, such as in blending precision.
-        Invoke-Test "compare-rov-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rov-${scale}x,out-d3d11-${scale}x") $false
+        if (-not $Warp) { Invoke-Test "compare-rov-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rov-${scale}x,out-d3d11-${scale}x") $false }
     }
+}
+# The debug layer finds invalid usage that a driver may tolerate. It's an optional feature of Windows.
+foreach ($scale in $Scales) {
+    $name = "d3d11-debug-${scale}x"
+    Invoke-Test $name 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_debug=true', "--draw_resolution_scale_x=$scale", "--draw_resolution_scale_y=$scale")
+    $debugLog = @(Get-Content -LiteralPath (Join-Path $ReportDirectory "$name.log") -ErrorAction SilentlyContinue)
+    if (@($debugLog | Where-Object { $_ -match 'device with the debug layer \(HRESULT' }).Count) { Write-Host 'INFO The debug layer is not installed.'; continue }
+    $messages = @($debugLog | Where-Object { $_ -match 'Direct3D 11 debug layer: ' })
+    $messages | Select-Object -First 10 | ForEach-Object { Write-Host "     $_" }
+    $clean = $debugLog.Count -gt 0 -and $messages.Count -eq 0
+    $rows.Add([ordered]@{ Name = "$name-no-messages"; Passed = $clean; Required = $true })
+    Write-Host ("{0} {1}-no-messages" -f $(if ($clean) { 'PASS' } else { 'FAIL' }), $name)
 }
 # Persistent shader storage: written in the first session, used in the second.
 foreach ($session in 1, 2) {
