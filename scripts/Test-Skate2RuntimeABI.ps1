@@ -27,7 +27,8 @@ foreach($name in @('rexruntime.dll','rexgpu-xenos.dll')) {
     $names=@(Compare-Object @($a.Name | Sort-Object) @($b.Name | Sort-Object) -CaseSensitive)
     $ordinals=@(Compare-Object @($a | ForEach-Object { "$($_.Ordinal):$($_.Name)" } | Sort-Object) @($b | ForEach-Object { "$($_.Ordinal):$($_.Name)" } | Sort-Object) -CaseSensitive)
     $same=($names.Count -eq 0 -and $ordinals.Count -eq 0)
-    $removed=@($a.Name | Where-Object { $_ -cnotin $b.Name })
+    $rebuiltNames=[Collections.Generic.HashSet[string]]::new([string[]]@($b.Name),[StringComparer]::Ordinal)
+    $removed=@($a.Name | Where-Object { -not $rebuiltNames.Contains($_) })
     $compatible=$same -or ($AllowAdditionalExports -and $removed.Count -eq 0)
     if(-not $compatible) { $passed=$false }
     $rows += [ordered]@{Name=$name;ReferenceSHA256=(Get-FileHash -LiteralPath $reference -Algorithm SHA256).Hash;RebuiltSHA256=(Get-FileHash -LiteralPath $rebuilt -Algorithm SHA256).Hash;ReferenceExportCount=$a.Count;RebuiltExportCount=$b.Count;NamesAndOrdinalsMatch=$same;RemovedExports=$removed;NameDifferences=@($names);OrdinalDifferences=@($ordinals)}

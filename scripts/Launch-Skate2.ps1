@@ -46,9 +46,12 @@ try {
 
     if ($Backend -eq 'd3d11' -or $Telemetry) {
         # An older runtime ignores the options it doesn't know, and would use Direct3D 12.
-        $plugin = Join-Path (Split-Path -Parent $executable) 'rexgpu-xenos.dll'
-        $hasD3D11 = (Test-Path -LiteralPath $plugin -PathType Leaf) -and
-            [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($plugin)).Contains('d3d11_feature_level')
+        $hasD3D11 = $true
+        foreach ($marker in @(@('rexruntime.dll', 'd3d11_feature_level'), @('rexgpu-xenos.dll', 'd3d11_memory_budget_mb'))) {
+            $library = Join-Path (Split-Path -Parent $executable) $marker[0]
+            if (-not (Test-Path -LiteralPath $library -PathType Leaf) -or
+                -not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($library)).Contains($marker[1])) { $hasD3D11 = $false }
+        }
         if (-not $hasD3D11) {
             throw 'The installed runtime has no Direct3D 11 support. Copy rexruntime.dll and rexgpu-xenos.dll from the Direct3D 11 package beside skate2.exe. Direct3D 12 was not started instead.'
         }
