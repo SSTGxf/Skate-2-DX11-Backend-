@@ -79,7 +79,7 @@ foreach ($name in @('VisualStudioPath','LLVMDirectory','CMakeDirectory','NinjaDi
 }
 . (Get-SafeFile $CompanionRoot 'tools/Enter-BuildEnvironment.ps1') @environmentArguments
 $configureArguments = @('--preset','win-amd64','-DREXGLUE_SOURCE_ARCHIVE=ON','-DREXGLUE_SOURCE_ARCHIVE_VERSION=0.10.0',
-    '-DREXGLUE_USE_D3D12=ON','-DREXGLUE_USE_VULKAN=OFF','-DREXGLUE_ENABLE_FIDELITYFX=OFF',
+    '-DREXGLUE_USE_D3D12=ON','-DREXGLUE_USE_D3D11=ON','-DREXGLUE_USE_VULKAN=OFF','-DREXGLUE_ENABLE_FIDELITYFX=OFF',
     '-DREXGLUE_ENABLE_TRACY=OFF','-DREXGLUE_BUILD_TESTS=OFF','-DREXGLUE_ENABLE_PERF_COUNTERS=ON',
     '-DREXGLUE_ENABLE_RELEASE_PERF_COUNTERS=ON')
 $buildArguments = @('--build','out/build/win-amd64','--config','Release','--target','rexruntime','rexgpu-xenos','--parallel',"$Jobs")

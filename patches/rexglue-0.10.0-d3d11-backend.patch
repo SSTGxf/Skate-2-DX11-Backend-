@@ -1,0 +1,1253 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 6de2cf0d..7c2b3af9 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -19,6 +19,7 @@ project(ReXGlue
+ # Build Options
+ #==========================================================
+ option(REXGLUE_BUILD_TESTS       "Build PPC instruction and unit tests" OFF)
++option(REXGLUE_BUILD_GPU_TESTS   "Build synthetic GPU backend tests" OFF)
+ option(REXGLUE_ENABLE_SANITIZERS "Enable UndefinedBehaviorSanitizer" OFF)
+ option(REXGLUE_ENABLE_FIDELITYFX "Enable optional AMD FidelityFX integration (experimental)" OFF)
+ option(REXGLUE_ENABLE_TRACY                "Enable Tracy profiler integration" ON)
+@@ -40,14 +41,16 @@ endif()
+ # Vulkan: Cross-platform, ON by default on Linux, OFF by default on Windows.
+ if(WIN32)
+     option(REXGLUE_USE_D3D12  "Enable D3D12 graphics backend" ON)
++    option(REXGLUE_USE_D3D11  "Enable D3D11 (feature level 11_0) graphics backend" ON)
+     option(REXGLUE_USE_VULKAN "Enable Vulkan graphics backend" OFF)
+ else()
+     set(REXGLUE_USE_D3D12 OFF)
++    set(REXGLUE_USE_D3D11 OFF)
+     option(REXGLUE_USE_VULKAN "Enable Vulkan graphics backend" ON)
+ endif()
+ 
+-if(NOT REXGLUE_USE_D3D12 AND NOT REXGLUE_USE_VULKAN)
+-    message(FATAL_ERROR "At least one graphics backend must be enabled (REXGLUE_USE_D3D12 or REXGLUE_USE_VULKAN)")
++if(NOT REXGLUE_USE_D3D12 AND NOT REXGLUE_USE_D3D11 AND NOT REXGLUE_USE_VULKAN)
++    message(FATAL_ERROR "At least one graphics backend must be enabled (REXGLUE_USE_D3D12, REXGLUE_USE_D3D11 or REXGLUE_USE_VULKAN)")
+ endif()
+ 
+ if (REXGLUE_ENABLE_FIDELITYFX AND
+@@ -267,6 +270,10 @@ add_subdirectory(src/codegen)
+ add_subdirectory(src/rexglue)
+ 
+ # Add tests subdirectory if tests are enabled
++if(REXGLUE_BUILD_GPU_TESTS)
++    add_subdirectory(tests/gpu)
++endif()
++
+ if(REXGLUE_BUILD_TESTS)
+     enable_testing()
+     add_subdirectory(tests)
+@@ -283,7 +290,7 @@ message(STATUS "  Compiler: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSIO
+ message(STATUS "  Configurations: ${CMAKE_CONFIGURATION_TYPES}")
+ message(STATUS "  Output Dir: ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+ message(STATUS "  C++ Standard: C++${CMAKE_CXX_STANDARD}")
+-message(STATUS "  Graphics: D3D12=${REXGLUE_USE_D3D12} Vulkan=${REXGLUE_USE_VULKAN}")
++message(STATUS "  Graphics: D3D12=${REXGLUE_USE_D3D12} D3D11=${REXGLUE_USE_D3D11} Vulkan=${REXGLUE_USE_VULKAN}")
+ message(STATUS "  FidelityFX: ${REXGLUE_ENABLE_FIDELITYFX}")
+ message(STATUS "  Tracy: ${REXGLUE_ENABLE_TRACY}")
+ message(STATUS "  Perf Counters: ${REXGLUE_ENABLE_PERF_COUNTERS}")
+diff --git a/include/rex/graphics/command_processor.h b/include/rex/graphics/command_processor.h
+index da8e4324..6ce418f2 100644
+--- a/include/rex/graphics/command_processor.h
++++ b/include/rex/graphics/command_processor.h
+@@ -171,6 +171,12 @@ class CommandProcessor {
+ 
+   uint32_t ExecutePrimaryBuffer(uint32_t start_index, uint32_t end_index);
+   virtual void OnPrimaryBufferEnd() {}
++  // Called before anything that lets the guest CPU know that the GPU has
++  // completed the preceding commands: writing a fence value or a register to the
++  // memory, or raising an interrupt. Implementations may delay the copying of what
++  // was written by the GPU to the guest memory until this. Also called after the
++  // end of the primary buffer, before the read pointer is updated.
++  virtual void OnCpuVisibleSynchronization() {}
+   void ExecuteIndirectBuffer(uint32_t ptr, uint32_t length);
+   bool ExecutePacket(memory::RingBuffer* reader);
+   bool ExecutePacketType0(memory::RingBuffer* reader, uint32_t packet);
+diff --git a/include/rex/graphics/d3d12/command_processor.h b/include/rex/graphics/d3d12/command_processor.h
+index 9cc574f4..41f418c2 100644
+--- a/include/rex/graphics/d3d12/command_processor.h
++++ b/include/rex/graphics/d3d12/command_processor.h
+@@ -31,6 +31,7 @@
+ #include <rex/graphics/d3d12/render_target_cache.h>
+ #include <rex/graphics/d3d12/shared_memory.h>
+ #include <rex/graphics/d3d12/texture_cache.h>
++#include <rex/graphics/gpu_telemetry.h>
+ #include <rex/graphics/pipeline/shader/dxbc.h>
+ #include <rex/graphics/pipeline/shader/dxbc_translator.h>
+ #include <rex/graphics/registers.h>
+@@ -774,6 +775,12 @@ class D3D12CommandProcessor : public CommandProcessor {
+ 
+   // Temporary storage for memexport stream constants used in the draw.
+   std::vector<draw_util::MemExportRange> memexport_ranges_;
++
++  // The subset of the statistics needed for comparison with Direct3D 11.
++  GpuTelemetry telemetry_;
++  // What to count fence waits as.
++  GpuTelemetry::Counter telemetry_wait_counter_ = GpuTelemetry::kFrameQueueWaits;
++  GpuTelemetry::Counter telemetry_wait_time_counter_ = GpuTelemetry::kFrameQueueWaitMicroseconds;
+ };
+ 
+ }  // namespace rex::graphics::d3d12
+diff --git a/include/rex/graphics/format/dxbc.h b/include/rex/graphics/format/dxbc.h
+index a5eaa8fe..02c28259 100644
+--- a/include/rex/graphics/format/dxbc.h
++++ b/include/rex/graphics/format/dxbc.h
+@@ -22,7 +22,9 @@
+ 
+ namespace rex::graphics::dxbc {
+ 
+-// Utilities for generating shader model 5_1 byte code (for Direct3D 12).
++// Utilities for generating shader model 5_1 byte code (for Direct3D 12), and
++// shader model 5_0 byte code (for Direct3D 11 at feature level 11_0) when the
++// target is switched with SetTargetShaderModel on the generating thread.
+ //
+ // This file contains only parts of DXBC used by Xenia currently or previously,
+ // not all of DXBC. If an operation, operand, blob or something else is needed
+@@ -317,7 +319,22 @@ enum RdefInputFlags : uint32_t {
+   kRdefInputFlagUnused = 1 << 4,
+ };
+ 
++// Shader model 5_0 has no register spaces: resource, sampler and UAV operands
++// are indexed by the register alone, constant buffer operands by the register
++// and the location, declarations carry no space (and constant buffer
++// declarations no separate size), and reflection input binds have no space or
++// ID. The target is per thread because the operand factories are static.
++enum class TargetShaderModel : uint32_t { k5_1, k5_0 };
++inline thread_local TargetShaderModel target_shader_model_ = TargetShaderModel::k5_1;
++inline void SetTargetShaderModel(TargetShaderModel model) { target_shader_model_ = model; }
++inline bool IsTargetShaderModel5_0() { return target_shader_model_ == TargetShaderModel::k5_0; }
++
+ enum class RdefShaderModel : uint32_t {
++  kPixelShader5_0 = 0xFFFF0500u,
++  kVertexShader5_0 = 0xFFFE0500u,
++  kGeometryShader5_0 = 0x47530500u,
++  kDomainShader5_0 = 0x44530500u,
++  kComputeShader5_0 = 0x43530500u,
+   kPixelShader5_1 = 0xFFFF0501u,
+   kVertexShader5_1 = 0xFFFE0501u,
+   kGeometryShader5_1 = 0x47530501u,
+@@ -408,6 +425,8 @@ struct alignas(uint32_t) RdefInputBind {
+   uint32_t id;
+ };
+ static_assert_size(RdefInputBind, sizeof(uint32_t) * 10);
++// Shader model 5_0 input binds end before bind_point_space.
++constexpr uint32_t kRdefInputBind5_0Size = sizeof(uint32_t) * 8;
+ 
+ struct alignas(uint32_t) RdefHeader {
+   enum class FourCC : uint32_t {
+@@ -433,10 +452,10 @@ struct alignas(uint32_t) RdefHeader {
+   uint32_t sizeof_structure_member_bytes;
+   // Zero.
+   uint32_t unknown_0;
+-  void InitializeSizes() {
++  void InitializeSizes(uint32_t input_bind_size = sizeof(RdefInputBind)) {
+     sizeof_header_bytes = sizeof(*this);
+     sizeof_cbuffer_bytes = sizeof(RdefCbuffer);
+-    sizeof_input_bind_bytes = sizeof(RdefInputBind);
++    sizeof_input_bind_bytes = input_bind_size;
+     sizeof_variable_bytes = sizeof(RdefVariable);
+     sizeof_type_bytes = sizeof(RdefType);
+     sizeof_structure_member_bytes = sizeof(RdefStructureMember);
+@@ -942,6 +961,9 @@ struct Dest : OperandAddress {
+     return Dest(OperandType::kInputDomainPoint, read_mask);
+   }
+   static Dest U(uint32_t index_1d, Index index_2d, uint32_t write_mask = 0b1111) {
++    if (IsTargetShaderModel5_0()) {
++      return Dest(OperandType::kUnorderedAccessView, write_mask, index_2d);
++    }
+     return Dest(OperandType::kUnorderedAccessView, write_mask, index_1d, index_2d);
+   }
+   static Dest VThreadID(uint32_t read_mask) { return Dest(OperandType::kInputThreadID, read_mask); }
+@@ -1072,21 +1094,41 @@ struct Src : OperandAddress {
+   static Src LP(const int32_t* xyzw) { return LI(xyzw[0], xyzw[1], xyzw[2], xyzw[3]); }
+   static Src LP(const float* xyzw) { return LF(xyzw[0], xyzw[1], xyzw[2], xyzw[3]); }
+   static Src S(uint32_t index_1d, Index index_2d) {
++    if (IsTargetShaderModel5_0()) {
++      return Src(OperandType::kSampler, kXXXX, index_2d);
++    }
+     return Src(OperandType::kSampler, kXXXX, index_1d, index_2d);
+   }
+   static Src S(DclT, uint32_t id, uint32_t lower_bound, uint32_t upper_bound) {
++    if (IsTargetShaderModel5_0()) {
++      return Src(OperandType::kSampler, kXYZW, lower_bound);
++    }
+     return Src(OperandType::kSampler, kXYZW, id, lower_bound, upper_bound);
+   }
+   static Src T(uint32_t index_1d, Index index_2d, uint32_t swizzle = kXYZW) {
++    if (IsTargetShaderModel5_0()) {
++      return Src(OperandType::kResource, swizzle, index_2d);
++    }
+     return Src(OperandType::kResource, swizzle, index_1d, index_2d);
+   }
+   static Src T(DclT, uint32_t id, uint32_t lower_bound, uint32_t upper_bound) {
++    if (IsTargetShaderModel5_0()) {
++      return Src(OperandType::kResource, kXYZW, lower_bound);
++    }
+     return Src(OperandType::kResource, kXYZW, id, lower_bound, upper_bound);
+   }
+   static Src CB(uint32_t id, Index index, Index location, uint32_t swizzle = kXYZW) {
++    if (IsTargetShaderModel5_0()) {
++      return Src(OperandType::kConstantBuffer, swizzle, index, location);
++    }
+     return Src(OperandType::kConstantBuffer, swizzle, id, index, location);
+   }
++  // In shader model 5_0, OpDclConstantBuffer makes the cb#[size] operand from
++  // the lower bound.
+   static Src CB(DclT, uint32_t id, uint32_t lower_bound, uint32_t upper_bound) {
++    if (IsTargetShaderModel5_0()) {
++      return Src(OperandType::kConstantBuffer, kXYZW, lower_bound);
++    }
+     return Src(OperandType::kConstantBuffer, kXYZW, id, lower_bound, upper_bound);
+   }
+   static Src Label(uint32_t index) { return Src(OperandType::kLabel, kXXXX, index); }
+@@ -1098,9 +1140,15 @@ struct Src : OperandAddress {
+     return Src(OperandType::kInputDomainPoint, swizzle);
+   }
+   static Src U(uint32_t index_1d, Index index_2d, uint32_t swizzle = kXYZW) {
++    if (IsTargetShaderModel5_0()) {
++      return Src(OperandType::kUnorderedAccessView, swizzle, index_2d);
++    }
+     return Src(OperandType::kUnorderedAccessView, swizzle, index_1d, index_2d);
+   }
+   static Src U(DclT, uint32_t id, uint32_t lower_bound, uint32_t upper_bound) {
++    if (IsTargetShaderModel5_0()) {
++      return Src(OperandType::kUnorderedAccessView, kXYZW, lower_bound);
++    }
+     return Src(OperandType::kUnorderedAccessView, kXYZW, id, lower_bound, upper_bound);
+   }
+   static Src VThreadID(uint32_t swizzle = kXYZW) {
+@@ -1909,11 +1957,14 @@ class Assembler {
+                      uint32_t space = 0) {
+     uint32_t operands_length = operand.GetLength(0b1111, false);
+     code_.reserve(code_.size() + 3 + operands_length);
+-    code_.push_back(OpcodeToken(Opcode::kDclResource, 2 + operands_length) |
++    bool sm_5_0 = IsTargetShaderModel5_0();
++    code_.push_back(OpcodeToken(Opcode::kDclResource, (sm_5_0 ? 1 : 2) + operands_length) |
+                     (uint32_t(dimension) << 11));
+     operand.Write(code_, false, 0b1111, false, true);
+     code_.push_back(return_type_token);
+-    code_.push_back(space);
++    if (!sm_5_0) {
++      code_.push_back(space);
++    }
+   }
+   // The order of constant buffer declarations in a shader indicates their
+   // relative priority from highest to lowest (hint to driver).
+@@ -1921,6 +1972,17 @@ class Assembler {
+       const Src& operand, uint32_t size_vectors,
+       ConstantBufferAccessPattern access_pattern = ConstantBufferAccessPattern::kImmediateIndexed,
+       uint32_t space = 0) {
++    if (IsTargetShaderModel5_0()) {
++      // cb#[size]: the operand's second index is the size in vectors.
++      Src cb_operand(OperandType::kConstantBuffer, Src::kXYZW, operand.index_1d_,
++                     Index(size_vectors));
++      uint32_t cb_operands_length = cb_operand.GetLength(0b1111, false);
++      code_.reserve(code_.size() + 1 + cb_operands_length);
++      code_.push_back(OpcodeToken(Opcode::kDclConstantBuffer, cb_operands_length) |
++                      (uint32_t(access_pattern) << 11));
++      cb_operand.Write(code_, false, 0b1111, false, true);
++      return;
++    }
+     uint32_t operands_length = operand.GetLength(0b1111, false);
+     code_.reserve(code_.size() + 3 + operands_length);
+     code_.push_back(OpcodeToken(Opcode::kDclConstantBuffer, 2 + operands_length) |
+@@ -1933,9 +1995,13 @@ class Assembler {
+                     uint32_t space = 0) {
+     uint32_t operands_length = operand.GetLength(0b1111, false);
+     code_.reserve(code_.size() + 2 + operands_length);
+-    code_.push_back(OpcodeToken(Opcode::kDclSampler, 1 + operands_length) | (uint32_t(mode) << 11));
++    bool sm_5_0 = IsTargetShaderModel5_0();
++    code_.push_back(OpcodeToken(Opcode::kDclSampler, (sm_5_0 ? 0 : 1) + operands_length) |
++                    (uint32_t(mode) << 11));
+     operand.Write(code_, false, 0b1111, false, true);
+-    code_.push_back(space);
++    if (!sm_5_0) {
++      code_.push_back(space);
++    }
+   }
+   // In geometry shaders, only kPointList, kLineStrip and kTriangleStrip are
+   // allowed.
+@@ -2170,27 +2236,39 @@ class Assembler {
+                                      uint32_t space = 0) {
+     uint32_t operands_length = operand.GetLength(0b1111, false);
+     code_.reserve(code_.size() + 3 + operands_length);
+-    code_.push_back(OpcodeToken(Opcode::kDclUnorderedAccessViewTyped, 2 + operands_length) |
++    bool sm_5_0 = IsTargetShaderModel5_0();
++    code_.push_back(OpcodeToken(Opcode::kDclUnorderedAccessViewTyped,
++                                (sm_5_0 ? 1 : 2) + operands_length) |
+                     (uint32_t(dimension) << 11) | flags);
+     operand.Write(code_, false, 0b1111, false, true);
+     code_.push_back(return_type_token);
+-    code_.push_back(space);
++    if (!sm_5_0) {
++      code_.push_back(space);
++    }
+   }
+   // Possible flags are kUAVFlagGloballyCoherentAccess and
+   // kUAVFlagRasterizerOrderedAccess.
+   void OpDclUnorderedAccessViewRaw(uint32_t flags, const Src& operand, uint32_t space = 0) {
+     uint32_t operands_length = operand.GetLength(0b1111, false);
+     code_.reserve(code_.size() + 2 + operands_length);
+-    code_.push_back(OpcodeToken(Opcode::kDclUnorderedAccessViewRaw, 1 + operands_length) | flags);
++    bool sm_5_0 = IsTargetShaderModel5_0();
++    code_.push_back(OpcodeToken(Opcode::kDclUnorderedAccessViewRaw,
++                                (sm_5_0 ? 0 : 1) + operands_length) |
++                    flags);
+     operand.Write(code_, true, 0b1111, false, true);
+-    code_.push_back(space);
++    if (!sm_5_0) {
++      code_.push_back(space);
++    }
+   }
+   void OpDclResourceRaw(const Src& operand, uint32_t space = 0) {
+     uint32_t operands_length = operand.GetLength(0b1111, false);
+     code_.reserve(code_.size() + 2 + operands_length);
+-    code_.push_back(OpcodeToken(Opcode::kDclResourceRaw, 1 + operands_length));
++    bool sm_5_0 = IsTargetShaderModel5_0();
++    code_.push_back(OpcodeToken(Opcode::kDclResourceRaw, (sm_5_0 ? 0 : 1) + operands_length));
+     operand.Write(code_, true, 0b1111, false, true);
+-    code_.push_back(space);
++    if (!sm_5_0) {
++      code_.push_back(space);
++    }
+   }
+   void OpLdUAVTyped(const Dest& dest, const Src& address, uint32_t address_components,
+                     const Src& uav) {
+diff --git a/include/rex/graphics/pipeline/shader/dxbc_translator.h b/include/rex/graphics/pipeline/shader/dxbc_translator.h
+index 3b0fd618..9ba1dd79 100644
+--- a/include/rex/graphics/pipeline/shader/dxbc_translator.h
++++ b/include/rex/graphics/pipeline/shader/dxbc_translator.h
+@@ -50,9 +50,37 @@ class DxbcShaderTranslator : public ShaderTranslator {
+   DxbcShaderTranslator(ui::GraphicsProvider::GpuVendorID vendor_id, bool bindless_resources_used,
+                        bool edram_rov_used, bool gamma_render_target_as_unorm8 = false,
+                        bool msaa_2x_supported = true, uint32_t draw_resolution_scale_x = 1,
+-                       uint32_t draw_resolution_scale_y = 1, bool force_emit_source_map = false);
++                       uint32_t draw_resolution_scale_y = 1, bool force_emit_source_map = false,
++                       bool target_sm_5_0 = false);
+   ~DxbcShaderTranslator() override;
+ 
++  // Shader model 5_0 output for Direct3D 11 at feature level 11_0: bindful
++  // only, no register spaces, and the stage slot limits of 11_0.
++  //
++  // Memory export: feature level 11_0 has unordered access views only in the
++  // pixel and compute stages.
++  // - Vertex shaders: translated without memory export for drawing, and a
++  //   second time as HostVertexShaderType::kMemExportCompute, which keeps the
++  //   exports. The result of the latter is still encoded as a vertex shader,
++  //   and must be converted with ConvertMemExportVertexShaderToCompute.
++  // - Pixel shaders: exports go to kPixelMemExportUAVRegisterSM5_0 (Direct3D 11
++  //   shares the render target and UAV slots), relative to
++  //   SystemConstants::memexport_pixel_base_bytes, because a buffer can't be
++  //   bound for reading by vertex fetch and for writing at the same time.
++  bool target_sm_5_0() const { return target_sm_5_0_; }
++  static constexpr uint32_t kPixelMemExportUAVRegisterSM5_0 = xenos::kMaxColorRenderTargets;
++  // The system constants that exist in the target shader model: the ones
++  // starting from texture_swizzles are only for shader model 5.0, so shader
++  // model 5.1 keeps its layout and RDEF unchanged.
++  size_t SystemConstantRdefCount() const {
++    return target_sm_5_0_ ? size_t(SystemConstants::Index::kCount)
++                          : size_t(SystemConstants::Index::kTextureSwizzles);
++  }
++  size_t SystemConstantsSize() const {
++    return target_sm_5_0_ ? sizeof(SystemConstants)
++                          : offsetof(SystemConstants, texture_swizzles);
++  }
++
+   // Stage linkage ordering and rules (must be respected not only within the
+   // DxbcShaderTranslator, but also by everything else between the VS and the
+   // PS, such as geometry shaders for primitive types, and built-in pixel
+@@ -388,6 +416,17 @@ class DxbcShaderTranslator : public ShaderTranslator {
+     // The constant blend factor for the respective modes.
+     float edram_blend_constant[4];
+ 
++    // Shader model 5.0 (Direct3D 11) only, which has no SRV component mapping:
++    // the host swizzle of each texture fetch constant, 3 bits per result
++    // component in bits 0:11 (bit 2 - constant, bit 0 selects 1 for a
++    // constant, otherwise bit 1 selects ZW over XY and bit 0 the second of
++    // the pair), applied in the shader after sampling. Kept last so the
++    // Direct3D 12 offsets do not change.
++    uint32_t texture_swizzles[32];
++    // Shader model 5.0 only: the guest physical address the pixel shader memory
++    // export buffer starts at.
++    uint32_t memexport_pixel_base_bytes;
++
+    private:
+     friend class DxbcShaderTranslator;
+ 
+@@ -440,6 +479,10 @@ class DxbcShaderTranslator : public ShaderTranslator {
+ 
+       kEdramBlendConstant,
+ 
++      // The constants from here on exist only in shader model 5.0.
++      kTextureSwizzles,
++      kMemExportPixelBaseBytes,
++
+       kCount,
+     };
+     static_assert(uint32_t(Index::kCount) <= 64,
+@@ -647,6 +690,22 @@ class DxbcShaderTranslator : public ShaderTranslator {
+                                      GetDxbcShaderModification().vertex.host_vertex_shader_type);
+   }
+ 
++  bool IsMemExportComputeShader() const {
++    return is_vertex_shader() && GetDxbcShaderModification().vertex.host_vertex_shader_type ==
++                                     Shader::HostVertexShaderType::kMemExportCompute;
++  }
++  // Whether the shared memory may be bound as a UAV in the current shader.
++  bool IsSharedMemoryUAVPossible() const {
++    return !target_sm_5_0_ || IsMemExportComputeShader();
++  }
++  bool IsMemExportSupportedInShader() const {
++    return !target_sm_5_0_ || is_pixel_shader() || IsMemExportComputeShader();
++  }
++  uint32_t GetSharedMemoryUAVRegister() const {
++    return target_sm_5_0_ && is_pixel_shader() ? kPixelMemExportUAVRegisterSM5_0
++                                               : uint32_t(UAVRegister::kSharedMemory);
++  }
++
+   bool IsForceEarlyDepthStencilGlobalFlagEnabled() const {
+     return is_pixel_shader() &&
+            GetDxbcShaderModification().pixel.depth_stencil_mode ==
+@@ -921,6 +980,7 @@ class DxbcShaderTranslator : public ShaderTranslator {
+ 
+   // Whether textures and samplers should be bindless.
+   bool bindless_resources_used_;
++  bool target_sm_5_0_;
+ 
+   // Whether the output merger should be emulated in pixel shaders.
+   bool edram_rov_used_;
+diff --git a/include/rex/graphics/pipeline/texture/cache.h b/include/rex/graphics/pipeline/texture/cache.h
+index d26cd4fb..a8dab75b 100644
+--- a/include/rex/graphics/pipeline/texture/cache.h
++++ b/include/rex/graphics/pipeline/texture/cache.h
+@@ -80,6 +80,12 @@ class TextureCache {
+   virtual void BeginSubmission(uint64_t new_submission_index);
+   virtual void BeginFrame();
+ 
++  // An upper bound for both the soft and the hard memory limits in the
++  // configuration, for implementations knowing how much memory is available.
++  void SetMemoryBudget(uint64_t bytes) { memory_budget_bytes_ = bytes; }
++  uint64_t GetTextureMemoryBytes() const { return textures_total_host_memory_usage_; }
++  size_t GetTextureCount() const { return textures_.size(); }
++
+   void MarkRangeAsResolved(uint32_t start_unscaled, uint32_t length_unscaled);
+   // Ensures the memory backing the range in the scaled resolve address space is
+   // allocated and returns whether it is.
+@@ -606,6 +612,7 @@ class TextureCache {
+   std::unordered_map<TextureKey, std::unique_ptr<Texture>, TextureKey::Hasher> textures_;
+ 
+   uint64_t textures_total_host_memory_usage_ = 0;
++  uint64_t memory_budget_bytes_ = UINT64_MAX;
+ 
+   Texture* texture_used_first_ = nullptr;
+   Texture* texture_used_last_ = nullptr;
+diff --git a/include/rex/ui/flags.h b/include/rex/ui/flags.h
+index fa2ef605..6bcbe1e3 100644
+--- a/include/rex/ui/flags.h
++++ b/include/rex/ui/flags.h
+@@ -47,6 +47,13 @@ REXCVAR_DECLARE(int32_t, d3d12_queue_priority);
+ REXCVAR_DECLARE(bool, d3d12_allow_variable_refresh_rate_and_tearing);
+ #endif  // REX_HAS_D3D12
+ 
++#if REX_HAS_D3D11
++REXCVAR_DECLARE(bool, d3d11_debug);
++REXCVAR_DECLARE(int32_t, d3d11_adapter);
++REXCVAR_DECLARE(std::string, d3d11_feature_level);
++REXCVAR_DECLARE(bool, d3d11_allow_variable_refresh_rate_and_tearing);
++#endif  // REX_HAS_D3D11
++
+ #if REX_HAS_VULKAN
+ REXCVAR_DECLARE(bool, vulkan_log_debug_messages);
+ REXCVAR_DECLARE(bool, vulkan_allow_present_mode_immediate);
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+index 1ddafd08..d12aae3a 100644
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -119,6 +119,9 @@ target_link_libraries(rexcore
+ if(REXGLUE_USE_D3D12)
+     target_compile_definitions(rexcore PUBLIC REX_HAS_D3D12=1)
+ endif()
++if(REXGLUE_USE_D3D11)
++    target_compile_definitions(rexcore PUBLIC REX_HAS_D3D11=1)
++endif()
+ if(REXGLUE_USE_VULKAN)
+     target_compile_definitions(rexcore PUBLIC REX_HAS_VULKAN=1)
+ endif()
+diff --git a/src/graphics/CMakeLists.txt b/src/graphics/CMakeLists.txt
+index 0d8f8af0..adfce6b9 100644
+--- a/src/graphics/CMakeLists.txt
++++ b/src/graphics/CMakeLists.txt
+@@ -9,6 +9,7 @@ set(REXGPU_XENOS_SOURCES
+ 
+     # Core GPU types
+     flags.cpp
++    gpu_telemetry.cpp
+     register_file.cpp
+     registers.cpp
+     pipeline/shader/shader.cpp
+@@ -54,14 +55,14 @@ set(REXGPU_XENOS_VULKAN_SOURCES
+     vulkan/texture_cache.cpp
+ )
+ 
+-# D3D12 backend
+-if(REXGLUE_USE_D3D12)
++# Direct3D shader translation and the D3D12 backend
++if(REXGLUE_USE_D3D12 OR REXGLUE_USE_D3D11)
+     # DXBC third-party dependency
+     set(REXGPU_XENOS_DXBC_THIRDPARTY_SOURCES
+         ${REXGLUE_ROOT}/thirdparty/dxbc/DXBCChecksum.cpp
+     )
+ 
+-    # DXBC shader translation (required for D3D12)
++    # DXBC shader translation (required for D3D12 and D3D11)
+     set(REXGPU_XENOS_DXBC_SOURCES
+         pipeline/shader/dxbc.cpp
+         pipeline/shader/dxbc_translator.cpp
+@@ -70,7 +71,9 @@ if(REXGLUE_USE_D3D12)
+         pipeline/shader/dxbc_translator_memexport.cpp
+         pipeline/shader/dxbc_translator_om.cpp
+     )
++endif()
+ 
++if(REXGLUE_USE_D3D12)
+     # D3D12 GPU backend
+     set(REXGPU_XENOS_D3D12_SOURCES
+         d3d12/graphics_system.cpp
+@@ -85,15 +88,35 @@ if(REXGLUE_USE_D3D12)
+     )
+ endif()
+ 
++# D3D11 GPU backend (feature level 11_0)
++if(REXGLUE_USE_D3D11)
++    set(REXGPU_XENOS_D3D11_SOURCES
++        d3d11/command_processor.cpp
++        d3d11/command_processor_memory.cpp
++        d3d11/dxbc_shader_model_5_0.cpp
++        d3d11/dxbc_util.cpp
++        d3d11/graphics_system.cpp
++        d3d11/pipeline_cache.cpp
++        d3d11/primitive_processor.cpp
++        d3d11/render_target_cache.cpp
++        d3d11/render_target_cache_shaders.cpp
++        d3d11/scaled_resolve_memory.cpp
++        d3d11/shader_storage.cpp
++        d3d11/shared_memory.cpp
++        d3d11/texture_cache.cpp
++    )
++endif()
++
+ if(REXGLUE_USE_VULKAN)
+     list(APPEND REXGPU_XENOS_SOURCES ${REXGPU_XENOS_SPIRV_SOURCES} ${REXGPU_XENOS_VULKAN_SOURCES})
+ endif()
+ 
+-if(REXGLUE_USE_D3D12)
++if(REXGLUE_USE_D3D12 OR REXGLUE_USE_D3D11)
+     list(APPEND REXGPU_XENOS_SOURCES
+         ${REXGPU_XENOS_DXBC_THIRDPARTY_SOURCES}
+         ${REXGPU_XENOS_DXBC_SOURCES}
+-        ${REXGPU_XENOS_D3D12_SOURCES})
++        ${REXGPU_XENOS_D3D12_SOURCES}
++        ${REXGPU_XENOS_D3D11_SOURCES})
+ endif()
+ 
+ add_library(rexgpu-xenos SHARED ${REXGPU_XENOS_SOURCES})
+@@ -158,3 +181,8 @@ if(REXGLUE_USE_D3D12)
+         dxguid
+     )
+ endif()
++
++# d3d11.dll is loaded dynamically by the provider.
++if(REXGLUE_USE_D3D11)
++    target_link_libraries(rexgpu-xenos PRIVATE dxgi dxguid)
++endif()
+diff --git a/src/graphics/command_processor.cpp b/src/graphics/command_processor.cpp
+index a7443756..61bf6eb1 100644
+--- a/src/graphics/command_processor.cpp
++++ b/src/graphics/command_processor.cpp
+@@ -629,6 +629,7 @@ uint32_t CommandProcessor::ExecutePrimaryBuffer(uint32_t read_index, uint32_t wr
+   } while (reader.read_count());
+ 
+   OnPrimaryBufferEnd();
++  OnCpuVisibleSynchronization();
+ 
+   return write_index;
+ }
+@@ -913,6 +914,7 @@ bool CommandProcessor::ExecutePacketType3_NOP(memory::RingBuffer* reader, uint32
+ bool CommandProcessor::ExecutePacketType3_INTERRUPT(memory::RingBuffer* reader, uint32_t packet,
+                                                     uint32_t count) {
+   SCOPE_profile_cpu_f("gpu");
++  OnCpuVisibleSynchronization();
+ 
+   // generate interrupt from the command stream
+   uint32_t cpu_mask = reader->ReadAndSwap<uint32_t>();
+@@ -1083,6 +1085,7 @@ bool CommandProcessor::ExecutePacketType3_REG_RMW(memory::RingBuffer* reader, ui
+ 
+ bool CommandProcessor::ExecutePacketType3_REG_TO_MEM(memory::RingBuffer* reader, uint32_t packet,
+                                                      uint32_t count) {
++  OnCpuVisibleSynchronization();
+   // Copy Register to Memory (?)
+   // Count is 2, assuming a Register Addr and a Memory Addr.
+ 
+@@ -1101,6 +1104,7 @@ bool CommandProcessor::ExecutePacketType3_REG_TO_MEM(memory::RingBuffer* reader,
+ 
+ bool CommandProcessor::ExecutePacketType3_MEM_WRITE(memory::RingBuffer* reader, uint32_t packet,
+                                                     uint32_t count) {
++  OnCpuVisibleSynchronization();
+   uint32_t write_addr = reader->ReadAndSwap<uint32_t>();
+   for (uint32_t i = 0; i < count - 1; i++) {
+     uint32_t write_data = reader->ReadAndSwap<uint32_t>();
+@@ -1117,6 +1121,7 @@ bool CommandProcessor::ExecutePacketType3_MEM_WRITE(memory::RingBuffer* reader,
+ 
+ bool CommandProcessor::ExecutePacketType3_COND_WRITE(memory::RingBuffer* reader, uint32_t packet,
+                                                      uint32_t count) {
++  OnCpuVisibleSynchronization();
+   // conditional write to memory or register
+   uint32_t wait_info = reader->ReadAndSwap<uint32_t>();
+   uint32_t poll_reg_addr = reader->ReadAndSwap<uint32_t>();
+@@ -1196,6 +1201,7 @@ bool CommandProcessor::ExecutePacketType3_EVENT_WRITE(memory::RingBuffer* reader
+ 
+ bool CommandProcessor::ExecutePacketType3_EVENT_WRITE_SHD(memory::RingBuffer* reader,
+                                                           uint32_t packet, uint32_t count) {
++  OnCpuVisibleSynchronization();
+   // generate a VS|PS_done event
+   uint32_t initiator = reader->ReadAndSwap<uint32_t>();
+   uint32_t address = reader->ReadAndSwap<uint32_t>();
+@@ -1220,6 +1226,7 @@ bool CommandProcessor::ExecutePacketType3_EVENT_WRITE_SHD(memory::RingBuffer* re
+ 
+ bool CommandProcessor::ExecutePacketType3_EVENT_WRITE_EXT(memory::RingBuffer* reader,
+                                                           uint32_t packet, uint32_t count) {
++  OnCpuVisibleSynchronization();
+   // generate a screen extent event
+   uint32_t initiator = reader->ReadAndSwap<uint32_t>();
+   uint32_t address = reader->ReadAndSwap<uint32_t>();
+diff --git a/src/graphics/d3d12/command_processor.cpp b/src/graphics/d3d12/command_processor.cpp
+index 05729929..2b4b8bea 100644
+--- a/src/graphics/d3d12/command_processor.cpp
++++ b/src/graphics/d3d12/command_processor.cpp
+@@ -871,6 +871,15 @@ bool D3D12CommandProcessor::SetupContext() {
+   // UI edits to this restart-required flag must not race live packet handling.
+   present_idleclean_sync_enabled_ = rex::cvar::Query<bool>("d3d12_present_idleclean_sync");
+ 
++  telemetry_.Initialize({
++      {"backend", "d3d12"},
++      {"render_target_path", REXCVAR_GET(render_target_path_d3d12)},
++      {"present_idleclean_sync", present_idleclean_sync_enabled_ ? "true" : "false"},
++      {"measured", "Only frame times, draws, host_vertices, frame_queue_waits, "
++                   "memexport readback_waits and readback_bytes are measured in this backend. "
++                   "Other values are zero because of that"},
++  });
++
+   const ui::d3d12::D3D12Provider& provider = GetD3D12Provider();
+   ID3D12Device* device = provider.GetDevice();
+   ID3D12CommandQueue* direct_queue = provider.GetDirectQueue();
+@@ -1636,6 +1645,7 @@ bool D3D12CommandProcessor::SetupContext() {
+ }
+ 
+ void D3D12CommandProcessor::ShutdownContext() {
++  telemetry_.Shutdown();
+   if (present_idleclean_diagnostic_.hits) {
+     REXGPU_INFO("Present idle-clean diagnostic totals: hits={} synchronized={} wait_calls={} "
+                 "already_complete={} skipped={} "
+@@ -1873,6 +1883,9 @@ void D3D12CommandProcessor::MaybeSynchronizePresentIdleclean(uint32_t index, uin
+       event_result = submission_fence_->SetEventOnCompletion(target, fence_completion_event_);
+       if (SUCCEEDED(event_result)) {
+         ++stats.wait_calls;
++        telemetry_.Add(GpuTelemetry::kFrameQueueWaits);
++        GpuTelemetry::ScopedTimer telemetry_timer(telemetry_,
++                                                  GpuTelemetry::kFrameQueueWaitMicroseconds);
+         wait_result = WaitForSingleObject(fence_completion_event_, 5000);
+       }
+     }
+@@ -2371,6 +2384,7 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+   // End the frame even if did not present for any reason (the image refresher
+   // was not called), to prevent leaking per-frame resources.
+   EndSubmission(true);
++  telemetry_.EndFrame();
+ }
+ 
+ void D3D12CommandProcessor::OnPrimaryBufferEnd() {
+@@ -2737,6 +2751,8 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+     SubmitBarriers();
+     PROFILE_DRAW_CALL();
+     PROFILE_VERTICES(primitive_processing_result.host_draw_vertex_count);
++    telemetry_.Add(GpuTelemetry::kDraws);
++    telemetry_.Add(GpuTelemetry::kHostVertices, primitive_processing_result.host_draw_vertex_count);
+     deferred_command_list_.D3DDrawInstanced(primitive_processing_result.host_draw_vertex_count, 1,
+                                             0, 0);
+   } else {
+@@ -2796,6 +2812,8 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+     SubmitBarriers();
+     PROFILE_DRAW_CALL();
+     PROFILE_VERTICES(primitive_processing_result.host_draw_vertex_count);
++    telemetry_.Add(GpuTelemetry::kDraws);
++    telemetry_.Add(GpuTelemetry::kHostVertices, primitive_processing_result.host_draw_vertex_count);
+     deferred_command_list_.D3DDrawIndexedInstanced(
+         primitive_processing_result.host_draw_vertex_count, 1, 0, 0, 0);
+     if (scratch_index_buffer != nullptr) {
+@@ -2859,8 +2877,14 @@ bool D3D12CommandProcessor::IssueDraw_MemexportReadbackFullPath(uint32_t total_s
+         memexport_range.base_address_dwords << 2, memexport_range.size_bytes);
+     readback_buffer_offset += memexport_range.size_bytes;
+   }
++  telemetry_.Add(GpuTelemetry::kReadbackBytes, total_size);
+ 
+-  if (!AwaitAllQueueOperationsCompletion()) {
++  telemetry_wait_counter_ = GpuTelemetry::kReadbackWaits;
++  telemetry_wait_time_counter_ = GpuTelemetry::kReadbackWaitMicroseconds;
++  bool is_completed = AwaitAllQueueOperationsCompletion();
++  telemetry_wait_counter_ = GpuTelemetry::kFrameQueueWaits;
++  telemetry_wait_time_counter_ = GpuTelemetry::kFrameQueueWaitMicroseconds;
++  if (!is_completed) {
+     return true;
+   }
+ 
+@@ -2956,6 +2980,7 @@ bool D3D12CommandProcessor::IssueDraw_MemexportReadbackFastPath(uint32_t total_s
+   }
+   readback.submission_written[write_index] = submission_current_;
+   readback.written_size[write_index] = total_size;
++  telemetry_.Add(GpuTelemetry::kReadbackBytes, total_size);
+ 
+   CheckSubmissionFence(0);
+   bool previous_slot_ready = readback.buffers[read_index] && readback.mapped_data[read_index] &&
+@@ -3246,6 +3271,8 @@ void D3D12CommandProcessor::CheckSubmissionFence(uint64_t await_submission) {
+     if (SUCCEEDED(
+             submission_fence_->SetEventOnCompletion(await_submission, fence_completion_event_))) {
+       PROFILE_CMD_BUFFER_STALL();
++      telemetry_.Add(telemetry_wait_counter_);
++      GpuTelemetry::ScopedTimer telemetry_timer(telemetry_, telemetry_wait_time_counter_);
+       WaitForSingleObject(fence_completion_event_, INFINITE);
+       submission_completed_ = submission_fence_->GetCompletedValue();
+     }
+diff --git a/src/graphics/pipeline/shader/dxbc_translator.cpp b/src/graphics/pipeline/shader/dxbc_translator.cpp
+index 2c31a0e8..43d2e673 100644
+--- a/src/graphics/pipeline/shader/dxbc_translator.cpp
++++ b/src/graphics/pipeline/shader/dxbc_translator.cpp
+@@ -60,11 +60,12 @@ DxbcShaderTranslator::DxbcShaderTranslator(ui::GraphicsProvider::GpuVendorID ven
+                                            bool gamma_render_target_as_unorm8,
+                                            bool msaa_2x_supported, uint32_t draw_resolution_scale_x,
+                                            uint32_t draw_resolution_scale_y,
+-                                           bool force_emit_source_map)
++                                           bool force_emit_source_map, bool target_sm_5_0)
+     : a_(shader_code_, statistics_),
+       ao_(shader_object_, statistics_),
+       vendor_id_(vendor_id),
+       bindless_resources_used_(bindless_resources_used),
++      target_sm_5_0_(target_sm_5_0),
+       edram_rov_used_(edram_rov_used),
+       gamma_render_target_as_unorm8_(gamma_render_target_as_unorm8),
+       msaa_2x_supported_(msaa_2x_supported),
+@@ -439,6 +440,7 @@ void DxbcShaderTranslator::StartVertexOrDomainShader() {
+       GetDxbcShaderModification().vertex.host_vertex_shader_type;
+   switch (host_vertex_shader_type) {
+     case Shader::HostVertexShaderType::kVertex:
++    case Shader::HostVertexShaderType::kMemExportCompute:
+       StartVertexShader_LoadVertexIndex();
+       break;
+ 
+@@ -770,6 +772,9 @@ void DxbcShaderTranslator::StartPixelShader() {
+ }
+ 
+ void DxbcShaderTranslator::StartTranslation() {
++  // The operand factories are static, so the target is per thread.
++  dxbc::SetTargetShaderModel(target_sm_5_0_ ? dxbc::TargetShaderModel::k5_0
++                                            : dxbc::TargetShaderModel::k5_1);
+   // Set up the input and output registers.
+   Modification shader_modification = GetDxbcShaderModification();
+   uint32_t interpolator_register_mask = GetModificationInterpolatorMask();
+@@ -1224,6 +1229,9 @@ std::vector<uint8_t> DxbcShaderTranslator::CompleteTranslation() {
+   std::vector<uint8_t> shader_object_bytes;
+   shader_object_bytes.resize(shader_object_size_bytes);
+   std::memcpy(shader_object_bytes.data(), shader_object_.data(), shader_object_size_bytes);
++  // Other code on this thread using the static operand factories expects the
++  // default target.
++  dxbc::SetTargetShaderModel(dxbc::TargetShaderModel::k5_1);
+   return shader_object_bytes;
+ }
+ 
+@@ -1982,6 +1990,9 @@ const DxbcShaderTranslator::SystemConstantRdef DxbcShaderTranslator::system_cons
+     {"xe_edram_rt_blend_factors_ops", ShaderRdefTypeIndex::kUint4, sizeof(uint32_t) * 4},
+ 
+     {"xe_edram_blend_constant", ShaderRdefTypeIndex::kFloat4, sizeof(float) * 4},
++
++    {"xe_texture_swizzles", ShaderRdefTypeIndex::kUint4Array8, sizeof(uint32_t) * 4 * 8},
++    {"xe_memexport_pixel_base_bytes", ShaderRdefTypeIndex::kUint, sizeof(uint32_t)},
+ };
+ 
+ void DxbcShaderTranslator::WriteResourceDefinition() {
+@@ -2057,7 +2068,7 @@ void DxbcShaderTranslator::WriteResourceDefinition() {
+   name_ptr = (uint32_t(shader_object_.size()) - blob_position_dwords) * sizeof(uint32_t);
+   uint32_t constant_name_ptrs_system[size_t(SystemConstants::Index::kCount)];
+   if (cbuffer_index_system_constants_ != kBindingIndexUnallocated) {
+-    for (size_t i = 0; i < size_t(SystemConstants::Index::kCount); ++i) {
++    for (size_t i = 0; i < SystemConstantRdefCount(); ++i) {
+       constant_name_ptrs_system[i] = name_ptr;
+       name_ptr += dxbc::AppendAlignedString(shader_object_, system_constant_rdef_[i].name);
+     }
+@@ -2087,11 +2098,11 @@ void DxbcShaderTranslator::WriteResourceDefinition() {
+   if (cbuffer_index_system_constants_ != kBindingIndexUnallocated) {
+     shader_object_.resize(constant_position_dwords_system +
+                           sizeof(dxbc::RdefVariable) / sizeof(uint32_t) *
+-                              size_t(SystemConstants::Index::kCount));
++                              SystemConstantRdefCount());
+     auto constants_system = reinterpret_cast<dxbc::RdefVariable*>(shader_object_.data() +
+                                                                   constant_position_dwords_system);
+     uint32_t constant_offset_system = 0;
+-    for (size_t i = 0; i < size_t(SystemConstants::Index::kCount); ++i) {
++    for (size_t i = 0; i < SystemConstantRdefCount(); ++i) {
+       dxbc::RdefVariable& constant_system = constants_system[i];
+       const SystemConstantRdef& translator_constant_system = system_constant_rdef_[i];
+       constant_system.name_ptr = constant_name_ptrs_system[i];
+@@ -2231,11 +2242,11 @@ void DxbcShaderTranslator::WriteResourceDefinition() {
+       cbuffer.type = dxbc::RdefCbufferType::kCbuffer;
+       if (i == cbuffer_index_system_constants_) {
+         cbuffer.name_ptr = cbuffer_name_ptr_system;
+-        cbuffer.variable_count = uint32_t(SystemConstants::Index::kCount);
++        cbuffer.variable_count = uint32_t(SystemConstantRdefCount());
+         cbuffer.variables_ptr =
+             (constant_position_dwords_system - blob_position_dwords) * sizeof(uint32_t);
+         cbuffer.size_vector_aligned_bytes =
+-            uint32_t(rex::align(sizeof(SystemConstants), sizeof(uint32_t) * 4));
++            uint32_t(rex::align(SystemConstantsSize(), sizeof(uint32_t) * 4));
+       } else if (i == cbuffer_index_float_constants_) {
+         assert_not_zero(constant_register_map.float_count);
+         cbuffer.name_ptr = cbuffer_name_ptr_float;
+@@ -2435,7 +2446,7 @@ void DxbcShaderTranslator::WriteResourceDefinition() {
+         uav.type = dxbc::RdefInputType::kUAVRWByteAddress;
+         uav.return_type = dxbc::ResourceReturnType::kMixed;
+         uav.dimension = dxbc::RdefDimension::kUAVBuffer;
+-        uav.bind_point = uint32_t(UAVRegister::kSharedMemory);
++        uav.bind_point = GetSharedMemoryUAVRegister();
+       } else if (i == uav_index_edram_) {
+         // EDRAM R32_UINT buffer.
+         uav.name_ptr = edram_name_ptr;
+@@ -2487,6 +2498,22 @@ void DxbcShaderTranslator::WriteResourceDefinition() {
+ 
+   uint32_t bindings_end_position_dwords = uint32_t(shader_object_.size());
+ 
++  uint32_t input_bind_size = sizeof(dxbc::RdefInputBind);
++  if (target_sm_5_0_) {
++    // Shader model 5_0 input binds have no bind point space and ID: compact
++    // the shader model 5_1 records written above.
++    input_bind_size = dxbc::kRdefInputBind5_0Size;
++    constexpr uint32_t kDwords51 = sizeof(dxbc::RdefInputBind) / sizeof(uint32_t);
++    constexpr uint32_t kDwords50 = dxbc::kRdefInputBind5_0Size / sizeof(uint32_t);
++    uint32_t* binds = shader_object_.data() + bindings_position_dwords;
++    uint32_t bind_count = (bindings_end_position_dwords - bindings_position_dwords) / kDwords51;
++    for (uint32_t i = 0; i < bind_count; ++i) {
++      std::memmove(binds + i * kDwords50, binds + i * kDwords51, kDwords50 * sizeof(uint32_t));
++    }
++    bindings_end_position_dwords = bindings_position_dwords + bind_count * kDwords50;
++    shader_object_.resize(bindings_end_position_dwords);
++  }
++
+   // ***************************************************************************
+   // Header
+   // ***************************************************************************
+@@ -2497,15 +2524,18 @@ void DxbcShaderTranslator::WriteResourceDefinition() {
+     header.cbuffer_count = cbuffer_count_;
+     header.cbuffers_ptr = (cbuffers_position_dwords - blob_position_dwords) * sizeof(uint32_t);
+     header.input_bind_count = (bindings_end_position_dwords - bindings_position_dwords) *
+-                              sizeof(uint32_t) / sizeof(dxbc::RdefInputBind);
++                              sizeof(uint32_t) / input_bind_size;
+     header.input_binds_ptr = (bindings_position_dwords - blob_position_dwords) * sizeof(uint32_t);
+     if (IsDxbcVertexShader()) {
+-      header.shader_model = dxbc::RdefShaderModel::kVertexShader5_1;
++      header.shader_model = target_sm_5_0_ ? dxbc::RdefShaderModel::kVertexShader5_0
++                                           : dxbc::RdefShaderModel::kVertexShader5_1;
+     } else if (IsDxbcDomainShader()) {
+-      header.shader_model = dxbc::RdefShaderModel::kDomainShader5_1;
++      header.shader_model = target_sm_5_0_ ? dxbc::RdefShaderModel::kDomainShader5_0
++                                           : dxbc::RdefShaderModel::kDomainShader5_1;
+     } else {
+       assert_true(is_pixel_shader());
+-      header.shader_model = dxbc::RdefShaderModel::kPixelShader5_1;
++      header.shader_model = target_sm_5_0_ ? dxbc::RdefShaderModel::kPixelShader5_0
++                                           : dxbc::RdefShaderModel::kPixelShader5_1;
+     }
+     header.compile_flags = dxbc::kCompileFlagNoPreshader | dxbc::kCompileFlagPreferFlowControl |
+                            dxbc::kCompileFlagIeeeStrictness;
+@@ -2514,8 +2544,9 @@ void DxbcShaderTranslator::WriteResourceDefinition() {
+     }
+     // Generator name placed directly after the header.
+     header.generator_name_ptr = sizeof(dxbc::RdefHeader);
+-    header.fourcc = dxbc::RdefHeader::FourCC::k5_1;
+-    header.InitializeSizes();
++    header.fourcc = target_sm_5_0_ ? dxbc::RdefHeader::FourCC::k5_0
++                                   : dxbc::RdefHeader::FourCC::k5_1;
++    header.InitializeSizes(input_bind_size);
+   }
+ }
+ 
+@@ -3069,6 +3100,26 @@ void DxbcShaderTranslator::WriteOutputSignature() {
+ void DxbcShaderTranslator::WriteShaderCode() {
+   uint32_t blob_position_dwords = uint32_t(shader_object_.size());
+ 
++  if (target_sm_5_0_) {
++    // Feature level 11_0 stage limits.
++    if (bindless_resources_used_) {
++      EmitTranslationError("Shader model 5_0 cannot use bindless resources");
++    }
++    if (cbuffer_count_ > 14) {
++      EmitTranslationError("Shader model 5_0: too many constant buffers");
++    }
++    if (sampler_bindings_.size() > 16) {
++      EmitTranslationError("Shader model 5_0: too many samplers");
++    }
++    if (uint32_t(SRVMainRegister::kBindfulTexturesStart) + texture_bindings_.size() >
++        128) {
++      EmitTranslationError("Shader model 5_0: too many textures");
++    }
++    if (uav_count_ && !is_pixel_shader() && !IsMemExportComputeShader()) {
++      EmitTranslationError("Shader model 5_0: UAVs outside the pixel and compute stages");
++    }
++  }
++
+   dxbc::ProgramType program_type;
+   if (IsDxbcVertexShader()) {
+     program_type = dxbc::ProgramType::kVertexShader;
+@@ -3078,7 +3129,7 @@ void DxbcShaderTranslator::WriteShaderCode() {
+     assert_true(is_pixel_shader());
+     program_type = dxbc::ProgramType::kPixelShader;
+   }
+-  shader_object_.push_back(dxbc::VersionToken(program_type, 5, 1));
++  shader_object_.push_back(dxbc::VersionToken(program_type, 5, target_sm_5_0_ ? 0 : 1));
+   // Reserve space for the length token.
+   shader_object_.push_back(0);
+ 
+@@ -3137,7 +3188,7 @@ void DxbcShaderTranslator::WriteShaderCode() {
+     ao_.OpDclConstantBuffer(dxbc::Src::CB(dxbc::Src::Dcl, cbuffer_index_system_constants_,
+                                           uint32_t(CbufferRegister::kSystemConstants),
+                                           uint32_t(CbufferRegister::kSystemConstants)),
+-                            (sizeof(SystemConstants) + 15) >> 4);
++                            uint32_t((SystemConstantsSize() + 15) >> 4));
+   }
+   if (cbuffer_index_fetch_constants_ != kBindingIndexUnallocated) {
+     ao_.OpDclConstantBuffer(dxbc::Src::CB(dxbc::Src::Dcl, cbuffer_index_fetch_constants_,
+@@ -3239,8 +3290,8 @@ void DxbcShaderTranslator::WriteShaderCode() {
+         shader_feature_info_.feature_flags[0] |= dxbc::kShaderFeature0_UAVsAtEveryStage;
+       }
+       ao_.OpDclUnorderedAccessViewRaw(0, dxbc::Src::U(dxbc::Src::Dcl, uav_index_shared_memory_,
+-                                                      uint32_t(UAVRegister::kSharedMemory),
+-                                                      uint32_t(UAVRegister::kSharedMemory)));
++                                                      GetSharedMemoryUAVRegister(),
++                                                      GetSharedMemoryUAVRegister()));
+     } else if (i == uav_index_edram_) {
+       // EDRAM buffer R32_UINT rasterizer-ordered view.
+       shader_feature_info_.feature_flags[0] |= dxbc::kShaderFeature0_ROVs;
+diff --git a/src/graphics/pipeline/shader/dxbc_translator_fetch.cpp b/src/graphics/pipeline/shader/dxbc_translator_fetch.cpp
+index 31de1757..362e1d80 100644
+--- a/src/graphics/pipeline/shader/dxbc_translator_fetch.cpp
++++ b/src/graphics/pipeline/shader/dxbc_translator_fetch.cpp
+@@ -156,16 +156,19 @@ void DxbcShaderTranslator::ProcessVertexFetchInstruction(
+   // memexport is used), fetch from the appropriate binding. Extract whether
+   // shared memory is a UAV to system_temp_result_.x and check. In the `if`, put
+   // the more likely case (SRV), in the `else`, the less likely one (UAV).
+-  a_.OpAnd(dxbc::Dest::R(system_temp_result_, 0b0001), LoadFlagsSystemConstant(),
+-           dxbc::Src::LU(kSysFlag_SharedMemoryIsUAV));
+-  a_.OpIf(false, dxbc::Src::R(system_temp_result_, dxbc::Src::kXXXX));
++  bool shared_memory_uav_possible = IsSharedMemoryUAVPossible();
++  if (shared_memory_uav_possible) {
++    a_.OpAnd(dxbc::Dest::R(system_temp_result_, 0b0001), LoadFlagsSystemConstant(),
++             dxbc::Src::LU(kSysFlag_SharedMemoryIsUAV));
++    a_.OpIf(false, dxbc::Src::R(system_temp_result_, dxbc::Src::kXXXX));
++  }
+   if (srv_index_shared_memory_ == kBindingIndexUnallocated) {
+     srv_index_shared_memory_ = srv_count_++;
+   }
+-  if (uav_index_shared_memory_ == kBindingIndexUnallocated) {
++  if (shared_memory_uav_possible && uav_index_shared_memory_ == kBindingIndexUnallocated) {
+     uav_index_shared_memory_ = uav_count_++;
+   }
+-  for (uint32_t i = 0; i < 2; ++i) {
++  for (uint32_t i = 0; i < (shared_memory_uav_possible ? 2u : 1u); ++i) {
+     if (i) {
+       a_.OpElse();
+     }
+@@ -207,7 +210,9 @@ void DxbcShaderTranslator::ProcessVertexFetchInstruction(
+       }
+     }
+   }
+-  a_.OpEndIf();
++  if (shared_memory_uav_possible) {
++    a_.OpEndIf();
++  }
+ 
+   dxbc::Src result_src(dxbc::Src::R(system_temp_result_));
+ 
+@@ -1799,6 +1804,66 @@ void DxbcShaderTranslator::ProcessTextureFetchInstruction(
+               texture_binding_signed.bindful_srv_index,
+               uint32_t(SRVMainRegister::kBindfulTexturesStart) + texture_binding_index_signed);
+         }
++        // Samples the SRV into the used result components of dest_temp. Shader
++        // model 5.0 (Direct3D 11) has no SRV component mapping, so there, all
++        // components are sampled into a temporary, and the host swizzle of the
++        // fetch constant from the system constants is applied to them.
++        auto sample_srv = [&](uint32_t dest_temp, const dxbc::Src& srv) {
++          uint32_t sample_temp = dest_temp;
++          uint32_t sample_mask = used_result_nonzero_components;
++          if (target_sm_5_0_) {
++            sample_temp = PushSystemTemp();
++            sample_mask = 0b1111;
++          }
++          if (grad_v_temp != UINT32_MAX) {
++            assert_not_zero(grad_component_count);
++            a_.OpSampleD(dxbc::Dest::R(sample_temp, sample_mask),
++                         dxbc::Src::R(coord_and_sampler_temp), 3, srv, sampler,
++                         dxbc::Src::R(grad_h_lod_temp), dxbc::Src::R(grad_v_temp),
++                         srv_grad_component_count);
++          } else {
++            a_.OpSampleL(dxbc::Dest::R(sample_temp, sample_mask),
++                         dxbc::Src::R(coord_and_sampler_temp), 3, srv, sampler, lod_src);
++          }
++          if (!target_sm_5_0_) {
++            return;
++          }
++          MarkSystemConstantUsed(SystemConstants::Index::kTextureSwizzles);
++          dxbc::Src swizzle_src(GetSystemConstantSrc(
++              offsetof(SystemConstants, texture_swizzles) + sizeof(uint32_t) * tfetch_index,
++              dxbc::Src::kXXXX));
++          uint32_t bits_temp = PushSystemTemp();
++          uint32_t remaining_components = used_result_nonzero_components;
++          uint32_t component;
++          while (rex::bit_scan_forward(remaining_components, &component)) {
++            remaining_components &= ~(uint32_t(1) << component);
++            dxbc::Dest dest_component(dxbc::Dest::R(dest_temp, uint32_t(1) << component));
++            dxbc::Src dest_component_src(dxbc::Src::R(dest_temp).Select(component));
++            // bits_temp.x - the swizzle of the component, then .y/.z/.w - its
++            // bits 0, 1 and 2.
++            a_.OpUBFE(dxbc::Dest::R(bits_temp, 0b0001), dxbc::Src::LU(3),
++                      dxbc::Src::LU(component * 3), swizzle_src);
++            a_.OpAnd(dxbc::Dest::R(bits_temp, 0b1110), dxbc::Src::R(bits_temp, dxbc::Src::kXXXX),
++                     dxbc::Src::LU(0, 1, 2, 4));
++            // X or Y, and Z or W, by bit 0.
++            a_.OpMovC(dxbc::Dest::R(bits_temp, 0b0001), dxbc::Src::R(bits_temp, dxbc::Src::kYYYY),
++                      dxbc::Src::R(sample_temp, dxbc::Src::kYYYY),
++                      dxbc::Src::R(sample_temp, dxbc::Src::kXXXX));
++            a_.OpMovC(dest_component, dxbc::Src::R(bits_temp, dxbc::Src::kYYYY),
++                      dxbc::Src::R(sample_temp, dxbc::Src::kWWWW),
++                      dxbc::Src::R(sample_temp, dxbc::Src::kZZZZ));
++            // XY or ZW by bit 1.
++            a_.OpMovC(dest_component, dxbc::Src::R(bits_temp, dxbc::Src::kZZZZ),
++                      dest_component_src, dxbc::Src::R(bits_temp, dxbc::Src::kXXXX));
++            // A constant 1 or 0 (by bit 0) if bit 2 is set.
++            a_.OpMovC(dxbc::Dest::R(bits_temp, 0b0001), dxbc::Src::R(bits_temp, dxbc::Src::kYYYY),
++                      dxbc::Src::LF(1.0f), dxbc::Src::LF(0.0f));
++            a_.OpMovC(dest_component, dxbc::Src::R(bits_temp, dxbc::Src::kWWWW),
++                      dxbc::Src::R(bits_temp, dxbc::Src::kXXXX), dest_component_src);
++          }
++          // Release bits_temp and sample_temp.
++          PopSystemTemp(2);
++        };
+         for (uint32_t layer = 0; layer < (layer_lerp_needed ? 2u : 1u); ++layer) {
+           uint32_t layer_value_temp = system_temp_result_;
+           if (layer) {
+@@ -1831,16 +1896,7 @@ void DxbcShaderTranslator::ProcessTextureFetchInstruction(
+                                      texture_bindless_descriptor_index >> 2)
+                            .Select(texture_bindless_descriptor_index & 3));
+             }
+-            if (grad_v_temp != UINT32_MAX) {
+-              assert_not_zero(grad_component_count);
+-              a_.OpSampleD(dxbc::Dest::R(layer_value_temp, used_result_nonzero_components),
+-                           dxbc::Src::R(coord_and_sampler_temp), 3, srv_unsigned, sampler,
+-                           dxbc::Src::R(grad_h_lod_temp), dxbc::Src::R(grad_v_temp),
+-                           srv_grad_component_count);
+-            } else {
+-              a_.OpSampleL(dxbc::Dest::R(layer_value_temp, used_result_nonzero_components),
+-                           dxbc::Src::R(coord_and_sampler_temp), 3, srv_unsigned, sampler, lod_src);
+-            }
++            sample_srv(layer_value_temp, srv_unsigned);
+           }
+           a_.OpEndIf();
+           a_.OpIf(true, is_any_signed_src);
+@@ -1861,16 +1917,7 @@ void DxbcShaderTranslator::ProcessTextureFetchInstruction(
+                                      texture_bindless_descriptor_index >> 2)
+                            .Select(texture_bindless_descriptor_index & 3));
+             }
+-            if (grad_v_temp != UINT32_MAX) {
+-              assert_not_zero(grad_component_count);
+-              a_.OpSampleD(dxbc::Dest::R(signed_temp, used_result_nonzero_components),
+-                           dxbc::Src::R(coord_and_sampler_temp), 3, srv_signed, sampler,
+-                           dxbc::Src::R(grad_h_lod_temp), dxbc::Src::R(grad_v_temp),
+-                           srv_grad_component_count);
+-            } else {
+-              a_.OpSampleL(dxbc::Dest::R(signed_temp, used_result_nonzero_components),
+-                           dxbc::Src::R(coord_and_sampler_temp), 3, srv_signed, sampler, lod_src);
+-            }
++            sample_srv(signed_temp, srv_signed);
+             a_.OpMovC(dxbc::Dest::R(layer_value_temp, used_result_nonzero_components),
+                       dxbc::Src::R(is_signed_temp), dxbc::Src::R(signed_temp),
+                       dxbc::Src::R(layer_value_temp));
+diff --git a/src/graphics/pipeline/shader/dxbc_translator_memexport.cpp b/src/graphics/pipeline/shader/dxbc_translator_memexport.cpp
+index e90a6224..d5a909c4 100644
+--- a/src/graphics/pipeline/shader/dxbc_translator_memexport.cpp
++++ b/src/graphics/pipeline/shader/dxbc_translator_memexport.cpp
+@@ -24,6 +24,10 @@ void DxbcShaderTranslator::ExportToMemory(uint8_t export_eM) {
+   if (!export_eM) {
+     return;
+   }
++  if (!IsMemExportSupportedInShader()) {
++    // Done by the HostVertexShaderType::kMemExportCompute translation.
++    return;
++  }
+ 
+   assert_zero(export_eM & ~current_shader().memexport_eM_written());
+ 
+@@ -623,6 +627,13 @@ void DxbcShaderTranslator::ExportToMemory(uint8_t export_eM) {
+   a_.OpIShL(dxbc::Dest::R(temp, 0b1000),
+             dxbc::Src::R(system_temp_memexport_address_, dxbc::Src::kXXXX), dxbc::Src::LU(2));
+   dxbc::Src base_address_src(dxbc::Src::R(temp, dxbc::Src::kWWWW));
++  if (target_sm_5_0_ && is_pixel_shader()) {
++    // Make the address relative to the start of the export buffer.
++    a_.OpIAdd(dxbc::Dest::R(temp, 0b1000), base_address_src,
++              -LoadSystemConstant(SystemConstants::Index::kMemExportPixelBaseBytes,
++                                  offsetof(SystemConstants, memexport_pixel_base_bytes),
++                                  dxbc::Src::kXXXX));
++  }
+ 
+   uint8_t export_eM14 = export_eM >> 1;
+   assert_zero(export_eM14 >> 4);
+@@ -674,7 +685,7 @@ void DxbcShaderTranslator::ExportToMemory(uint8_t export_eM) {
+ 
+   // 8bpp, 16bpp.
+   dxbc::Dest atomic_dest(
+-      dxbc::Dest::U(uav_index_shared_memory_, uint32_t(UAVRegister::kSharedMemory), 0));
++      dxbc::Dest::U(uav_index_shared_memory_, GetSharedMemoryUAVRegister(), 0));
+   for (uint32_t i = 0; i <= 1; ++i) {
+     a_.OpCase(dxbc::Src::LU(i));
+     dxbc::Src width_src(dxbc::Src::LU(8 << i));
+@@ -744,7 +755,7 @@ void DxbcShaderTranslator::ExportToMemory(uint8_t export_eM) {
+     // Store (0b0001), Store2 (0b0011), Store4 (0b1111).
+     uint32_t store_mask = (uint32_t(1) << (uint32_t(1) << (i - 2))) - 1;
+     dxbc::Dest store_dest(
+-        dxbc::Dest::U(uav_index_shared_memory_, uint32_t(UAVRegister::kSharedMemory), store_mask));
++        dxbc::Dest::U(uav_index_shared_memory_, GetSharedMemoryUAVRegister(), store_mask));
+     if (export_eM & 0b1) {
+       a_.OpIf(true, eM0_written_src);
+       a_.OpStoreRaw(store_dest, eM0_address_src, dxbc::Src::R(system_temps_memexport_data_[0]));
+diff --git a/src/graphics/pipeline/texture/cache.cpp b/src/graphics/pipeline/texture/cache.cpp
+index 76f5600c..a8e66c89 100644
+--- a/src/graphics/pipeline/texture/cache.cpp
++++ b/src/graphics/pipeline/texture/cache.cpp
+@@ -266,6 +266,10 @@ void TextureCache::CompletedSubmissionUpdated(uint64_t completed_submission_inde
+       REXCVAR_GET(texture_cache_memory_limit_soft) + limit_scaled_resolve_add_mb;
+   uint32_t limit_hard_mb =
+       REXCVAR_GET(texture_cache_memory_limit_hard) + limit_scaled_resolve_add_mb;
++  uint32_t memory_budget_mb =
++      uint32_t(std::min(memory_budget_bytes_ >> 20, uint64_t(UINT32_MAX)));
++  limit_soft_mb = std::min(limit_soft_mb, memory_budget_mb);
++  limit_hard_mb = std::min(limit_hard_mb, memory_budget_mb);
+   uint32_t limit_soft_lifetime = REXCVAR_GET(texture_cache_memory_limit_soft_lifetime) * 1000;
+   bool destroyed_any = false;
+   while (texture_used_first_ != nullptr) {
+diff --git a/src/graphics/plugin_main.cpp b/src/graphics/plugin_main.cpp
+index ec756d33..04277981 100644
+--- a/src/graphics/plugin_main.cpp
++++ b/src/graphics/plugin_main.cpp
+@@ -17,6 +17,9 @@
+ #if REX_HAS_D3D12
+ #include <rex/graphics/d3d12/graphics_system.h>
+ #endif
++#if REX_HAS_D3D11
++#include <rex/graphics/d3d11/graphics_system.h>
++#endif
+ #if REX_HAS_VULKAN
+ #include <rex/graphics/vulkan/graphics_system.h>
+ #endif
+@@ -43,6 +46,14 @@ extern "C" REX_GPU_PLUGIN_EXPORT rex::system::IGraphicsSystem* rex_gpu_create(
+     return new rex::graphics::d3d12::D3D12GraphicsSystem();
+   }
+ #endif
++#if REX_HAS_D3D11
++  // With "any", used only if no other Direct3D backend has been compiled in. If
++  // it's requested explicitly and fails to initialize, that's an error - nothing
++  // else is tried.
++  if (backend == "any" || backend == "d3d11") {
++    return new rex::graphics::d3d11::D3D11GraphicsSystem();
++  }
++#endif
+ #if REX_HAS_VULKAN
+   if (backend == "any" || backend == "vulkan") {
+     return new rex::graphics::vulkan::VulkanGraphicsSystem();
+diff --git a/src/system/CMakeLists.txt b/src/system/CMakeLists.txt
+index 306d4ae6..61795fe9 100644
+--- a/src/system/CMakeLists.txt
++++ b/src/system/CMakeLists.txt
+@@ -117,6 +117,9 @@ if(REXGLUE_USE_D3D12)
+     target_link_libraries(rexruntime PUBLIC dxc-headers)
+     target_compile_definitions(rexruntime PUBLIC REX_HAS_D3D12=1)
+ endif()
++if(REXGLUE_USE_D3D11)
++    target_compile_definitions(rexruntime PUBLIC REX_HAS_D3D11=1)
++endif()
+ if(REXGLUE_USE_VULKAN)
+     target_link_libraries(rexruntime PUBLIC
+         Vulkan::Headers
+diff --git a/src/system/gpu_plugin_loader.cpp b/src/system/gpu_plugin_loader.cpp
+index 754fa138..2eefab03 100644
+--- a/src/system/gpu_plugin_loader.cpp
++++ b/src/system/gpu_plugin_loader.cpp
+@@ -17,11 +17,19 @@
+ 
+ #include <fmt/format.h>
+ 
++#include <rex/cvar.h>
+ #include <rex/filesystem.h>
+ #include <rex/logging.h>
+ #include <rex/platform.h>
+ #include <rex/platform/dynlib.h>
+ 
++REXCVAR_DEFINE_STRING(gpu_backend, "any", "GPU",
++                      "Graphics API used by the GPU plugin: any (the default of the plugin, "
++                      "Direct3D 12 on Windows), d3d12, d3d11 or vulkan. If the selected one can't "
++                      "be initialized, that's reported as an error, no other API is used instead")
++    .allowed({"any", "d3d12", "d3d11", "vulkan"})
++    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
++
+ namespace rex::system {
+ 
+ namespace {
+@@ -86,6 +94,11 @@ std::unique_ptr<IGraphicsSystem> LoadGpuPlugin(std::string_view name, std::strin
+   }
+ 
+   std::string backend_str(backend);
++  // An explicit choice made by the application has priority.
++  if (backend_str.empty() || backend_str == "any") {
++    backend_str = REXCVAR_GET(gpu_backend);
++  }
++  REXSYS_INFO("GPU plugin '{}': graphics backend '{}'", name, backend_str);
+   GpuCreateInfo info{};
+   info.struct_size = sizeof(GpuCreateInfo);
+   info.backend = backend_str.c_str();
+diff --git a/src/ui/CMakeLists.txt b/src/ui/CMakeLists.txt
+index 5bd3dc55..9435e9b2 100644
+--- a/src/ui/CMakeLists.txt
++++ b/src/ui/CMakeLists.txt
+@@ -63,6 +63,15 @@ if(REXGLUE_USE_D3D12)
+     )
+ endif()
+ 
++# D3D11 UI backend
++if(REXGLUE_USE_D3D11)
++    set(REXUI_D3D11_SOURCES
++        d3d11/d3d11_immediate_drawer.cpp
++        d3d11/d3d11_presenter.cpp
++        d3d11/d3d11_provider.cpp
++    )
++endif()
++
+ # Platform-specific sources (windowing itself is SDL3, platform-independent)
+ if(WIN32)
+     set(REXUI_PLATFORM_SOURCES
+@@ -93,6 +102,10 @@ if(REXGLUE_USE_D3D12)
+     list(APPEND REXUI_SOURCES ${REXUI_D3D12_SOURCES})
+ endif()
+ 
++if(REXGLUE_USE_D3D11)
++    list(APPEND REXUI_SOURCES ${REXUI_D3D11_SOURCES})
++endif()
++
+ add_library(rexui OBJECT ${REXUI_SOURCES})
+ add_library(rex::ui ALIAS rexui)
+ 

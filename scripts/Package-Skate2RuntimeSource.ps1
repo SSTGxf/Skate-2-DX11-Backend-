@@ -50,7 +50,10 @@ foreach ($entry in $entries) {
     if($relative -match '^(tools/|tests/|\.github/)') { $omitted.Add([ordered]@{Path=$relative; Reason='Upstream development/test tools; not needed for selected runtime targets.'}); continue }
     Copy-Ordinary $sdk $relative "sdk-source/$relative" $mode
 }
-# This reviewed port header is new rather than tracked in the pinned SDK.
+# These reviewed port files are new rather than tracked in the pinned SDK.
+$overlayRoot = Join-Path $workspace 'sdk-overlay'
+$overlayFiles = @(Get-ChildItem -LiteralPath $overlayRoot -Recurse -File | ForEach-Object { $_.FullName.Substring($overlayRoot.Length + 1).Replace('\', '/') } | Where-Object { $_ -notmatch '^tests/' } | Sort-Object)
+foreach ($relative in $overlayFiles) { Copy-Ordinary $sdk $relative "sdk-source/$relative" }
 Copy-Ordinary $sdk 'include/rex/cvar_validation.h' 'sdk-source/include/rex/cvar_validation.h'
 $submodules = @()
 foreach ($name in $selected) {
@@ -75,8 +78,7 @@ foreach ($name in $selected) {
     Write-Host "Collected $name at $commit"
 }
 foreach($relative in @('scripts/Rebuild-Skate2Runtime.ps1','scripts/Test-Skate2RuntimeABI.ps1','tools/Enter-BuildEnvironment.ps1','docs/RUNTIME_REBUILD.md','LICENSE')) { Copy-Ordinary $workspace $relative $relative }
-$patches=@('windows-build','float16-pack','input-diagnostics','input-synchronization','audio-output','cvar-toml-escaping','release-perf-counters','live-frame-capture','cvar-validator','vertex-buffer-coherency','present-idleclean-diagnostic')
-foreach($name in $patches) { $relative="patches/rexglue-0.10.0-$name.patch"; Copy-Ordinary $workspace $relative $relative }
+foreach($name in (& (Join-Path $PSScriptRoot 'Apply-Skate2SdkPatches.ps1') -List)) { $relative="patches/$name"; Copy-Ordinary $workspace $relative $relative }
 $noticeIndex = Get-Content -LiteralPath (Join-Path $workspace 'licenses/NOTICE-INDEX.json') -Raw | ConvertFrom-Json
 foreach($notice in $noticeIndex.Files) { Copy-Ordinary $workspace $notice.Path $notice.Path }
 Copy-Ordinary $workspace 'licenses/NOTICE-INDEX.json' 'licenses/NOTICE-INDEX.json'
@@ -94,8 +96,8 @@ foreach($name in @('rexruntime.dll','rexgpu-xenos.dll')) {
 $changes = @(& git -C $sdk diff --name-only)
 if($LASTEXITCODE -ne 0) { throw 'SDK change inventory failed.' }
 $manifest=[ordered]@{
-    SchemaVersion=1; Scope='Corresponding source and runtime-only relink recipe for Windows x64 D3D12'; SDKCommit=$actualCommit; SDKVersion='0.10.0'
-    BaselineRuntime=$baseline; Submodules=$submodules; SDKModifiedFiles=@($changes)+@('include/rex/cvar_validation.h')
+    SchemaVersion=1; Scope='Corresponding source and runtime-only relink recipe for Windows x64 D3D12 and D3D11'; SDKCommit=$actualCommit; SDKVersion='0.10.0'
+    BaselineRuntime=$baseline; Submodules=$submodules; SDKModifiedFiles=@($changes)+@('include/rex/cvar_validation.h')+$overlayFiles
     SourceNotes=@('SDK files preserve exact local working-tree bytes. Port modifications are already applied; included patches explain them.', 'Full selected dependency source trees are included. Disabled Vulkan/Tracy/test submodules are omitted.', 'Windows Git checks out upstream symbolic links as small ordinary text files. GitMode records them; selected runtime build uses real source paths.', 'Upstream embedded SDK shaders and fonts are included. No game data, generated game functions, build outputs, Git metadata, saves or personal configuration are collected.')
     Files=@($files.ToArray() | Sort-Object Path); Omitted=@($omitted.ToArray()); NoticeCount=$noticeIndex.NoticeCount
 }
