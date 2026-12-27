@@ -27,6 +27,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch the pinned SDK
         run: .\scripts\Bootstrap-Skate2Sdk.ps1
+      - name: Install the documented LLVM version
+        run: |
+          # The one on the runner changes, and can be older than what's needed.
+          $installer = Join-Path $env:RUNNER_TEMP 'llvm.exe'
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/llvm/llvm-project/releases/download/llvmorg-20.1.8/LLVM-20.1.8-win64.exe' -OutFile $installer
+          $signature = Get-AuthenticodeSignature $installer
+          Write-Host "Signature: $($signature.Status); SHA256: $((Get-FileHash $installer).Hash)"
+          $target = Join-Path (Get-Location) 'tools\llvm-20.1.8'
+          Start-Process -FilePath $installer -ArgumentList '/S', "/D=$target" -Wait
+          if (-not (Test-Path (Join-Path $target 'bin\clang.exe'))) { throw 'LLVM was not installed.' }
       - name: Build
         run: .\scripts\Build-Skate2GpuRuntime.ps1 -Jobs 4
       - name: Test on WARP
@@ -59,7 +70,8 @@ jobs:
             if ($exe) { $directory = $exe.Directory.FullName }
           }
           if (-not $directory) { throw 'No skate2.exe in the release.' }
-          .\scripts\Test-Skate2RuntimeABI.ps1 -ReferenceDirectory $directory -RebuiltDirectory tools\rexglue-sdk-source\out\win-amd64\Release -ApplicationPath (Join-Path $directory 'skate2.exe') -AllowAdditionalExports -ReportPath reports\abi.json
+          $readobj = Resolve-Path 'tools\llvm-20.1.8\bin\llvm-readobj.exe'
+          .\scripts\Test-Skate2RuntimeABI.ps1 -ReferenceDirectory $directory -RebuiltDirectory tools\rexglue-sdk-source\out\win-amd64\Release -ApplicationPath (Join-Path $directory 'skate2.exe') -LLVMReadObject $readobj -AllowAdditionalExports -ReportPath reports\abi.json
       - name: Package
         run: .\scripts\Package-Skate2D3D11.ps1 -Destination packages\dx11 -TestReport reports\gpu\report.json -AbiReport reports\abi.json
       - name: Upload the test package

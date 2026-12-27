@@ -39,6 +39,8 @@ foreach ($entry in $files.GetEnumerator()) {
 }
 $commit = (& git -C $workspace rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the commit.' }
+$clang = @((Join-Path $workspace 'tools\llvm-20.1.8\bin\clang.exe'), 'clang') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+$compiler = if ($clang) { @(& $clang --version)[0] } else { 'unknown' }
 $dirty = @(& git -C $workspace status --porcelain).Count -ne 0
 $tests = if ($TestReport) { Get-Content -LiteralPath $TestReport -Raw | ConvertFrom-Json } else { $null }
 $abi = if ($AbiReport) { Get-Content -LiteralPath $AbiReport -Raw | ConvertFrom-Json } else { $null }
@@ -54,7 +56,7 @@ $inventory = @(Get-ChildItem -LiteralPath $Destination -Recurse -File | Sort-Obj
     SourceModified = $dirty
     SdkCommit = 'f5337cdc947ff6d4c4196737e2c807a48f2a1fc2'
     Configuration = 'Release; Windows x64; D3D12 and D3D11; performance counters on'
-    Compiler = "$(@(& clang --version)[0])"
+    Compiler = $compiler
     CompatibleWith = 'Skate 2 PC v0.1.1 (skate2.exe is not replaced)'
     GameFilesIncluded = $false
     SyntheticTests = $(if ($tests) { [ordered]@{ Passed = $tests.Passed; SoftwareAdapter = $tests.Software; Count = @($tests.Tests).Count } } else { 'not run for this package' })
