@@ -1,0 +1,92 @@
+# Runs the synthetic GPU tests on this PC, and compares what Direct3D 11 and 12 draw.
+# No game files are used, and nothing is changed in the installation.
+[CmdletBinding()]
+param(
+    [string]$BinaryDirectory,
+    [string]$ReportDirectory,
+    [switch]$Warp,
+    # Index of the adapter if there's more than one.
+    [ValidateRange(-1, 32)][int]$Adapter = -1,
+    # GPUs without Direct3D 12 feature level 11_0 support, such as the GeForce GTX 570 on some drivers.
+    [switch]$SkipD3D12,
+    [ValidateSet(1, 2, 3)][int[]]$Scales = @(1, 2)
+)
+$ErrorActionPreference = 'Stop'
+if (-not $BinaryDirectory) { $BinaryDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'selftest' }
+$BinaryDirectory = (Resolve-Path -LiteralPath $BinaryDirectory).Path
+if (-not $ReportDirectory) { $ReportDirectory = Join-Path $BinaryDirectory ('reports\gpu-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
+[IO.Directory]::CreateDirectory($ReportDirectory) | Out-Null
+$ReportDirectory = (Resolve-Path -LiteralPath $ReportDirectory).Path
+if ($Warp) { $Adapter = -2 }
+$rows = [Collections.Generic.List[object]]::new()
+
+function Invoke-Test([string]$Name, [string]$Program, [string[]]$Arguments, [bool]$Required = $true) {
+    $log = Join-Path $ReportDirectory "$Name.txt"
+    $process = [Diagnostics.Process]::new()
+    $process.StartInfo.FileName = Join-Path $BinaryDirectory $Program
+    $process.StartInfo.Arguments = ($Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
+    $process.StartInfo.WorkingDirectory = $ReportDirectory
+    $process.StartInfo.UseShellExecute = $false
+    $process.StartInfo.RedirectStandardOutput = $true
+    $process.StartInfo.RedirectStandardError = $true
+    [void]$process.Start()
+    $stdout = $process.StandardOutput.ReadToEndAsync()
+    $stderr = $process.StandardError.ReadToEndAsync()
+    $timedOut = -not $process.WaitForExit(900000)
+    if ($timedOut) { $process.Kill() }
+    $process.WaitForExit()
+    $text = $stdout.Result + $stderr.Result
+    [IO.File]::WriteAllText($log, $text)
+    $passed = -not $timedOut -and $process.ExitCode -eq 0
+    $lines = @($text -split "`r?`n" | Where-Object { $_ -match 'FAILED|FATAL|MISSING|Failed|scenes passed|comparison failures|^Passed|window test|Direct3D 11 device' })
+    Write-Host ("{0} {1}" -f $(if ($passed) { 'PASS' } elseif ($Required) { 'FAIL' } else { 'INFO' }), $Name)
+    $lines | Select-Object -First 25 | ForEach-Object { Write-Host "     $_" }
+    if (-not $passed) { Write-Host "     exit code $($process.ExitCode)$(if ($timedOut) { ', timed out' }), see $log" }
+    $rows.Add([ordered]@{ Name = $Name; Passed = $passed; Required = $Required; ExitCode = $process.ExitCode; Summary = $lines })
+}
+
+$unitArguments = @(); if ($Warp) { $unitArguments += '--warp' }
+Invoke-Test 'd3d11-unit' 'd3d11_unit_test.exe' $unitArguments
+foreach ($scale in $Scales) {
+    $common = @("--draw_resolution_scale_x=$scale", "--draw_resolution_scale_y=$scale")
+    $d3d11 = $common + @('--test_backend=d3d11', "--d3d11_adapter=$Adapter")
+    Invoke-Test "d3d11-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @("--test_output=out-d3d11-${scale}x", "--gpu_telemetry_json=d3d11-${scale}x.json"))
+    Invoke-Test "d3d11-max-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_feature_level=max'))
+    if (-not $SkipD3D12) {
+        # Draws are skipped while pipelines are being created without this.
+        $d3d12 = $common + @('--test_backend=d3d12', "--d3d12_adapter=$Adapter", '--async_shader_compilation=false')
+        Invoke-Test "d3d12-rtv-${scale}x" 'gpu_backend_test.exe' ($d3d12 + @('--render_target_path_d3d12=rtv', "--test_output=out-d3d12-rtv-${scale}x")) $false
+        Invoke-Test "d3d12-rov-${scale}x" 'gpu_backend_test.exe' ($d3d12 + @('--render_target_path_d3d12=rov', "--test_output=out-d3d12-rov-${scale}x")) $false
+        Invoke-Test "compare-rtv-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rtv-${scale}x,out-d3d11-${scale}x")
+        # The two paths of Direct3D 12 themselves have differences, such as in blending precision.
+        Invoke-Test "compare-rov-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rov-${scale}x,out-d3d11-${scale}x") $false
+    }
+}
+# Persistent shader storage: written in the first session, used in the second.
+foreach ($session in 1, 2) {
+    Invoke-Test "d3d11-storage-$session" 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$Adapter", '--test_shader_storage=storage', "--gpu_telemetry_json=storage-$session.json")
+}
+$storage = Get-Content -LiteralPath (Join-Path $ReportDirectory 'storage-2.json') -Raw -ErrorAction SilentlyContinue
+$storagePassed = $storage -and ($storage | ConvertFrom-Json).totals.shaders_translated -eq 0
+$rows.Add([ordered]@{ Name = 'd3d11-storage-used'; Passed = [bool]$storagePassed; Required = $true })
+Write-Host ("{0} d3d11-storage-used" -f $(if ($storagePassed) { 'PASS' } else { 'FAIL' }))
+# With the least memory: everything not needed for a frame is evicted.
+Invoke-Test 'd3d11-memory-budget' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$Adapter", '--d3d11_memory_budget_mb=1')
+Invoke-Test 'd3d11-window' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$Adapter", '--test_window=120')
+# An adapter that doesn't exist must be an error, not a switch to another adapter or API.
+Invoke-Test 'd3d11-no-fallback' 'gpu_backend_test.exe' @('--test_backend=d3d11', '--d3d11_adapter=31') $false
+$noFallback = $rows[$rows.Count - 1]
+$noFallbackText = Get-Content -LiteralPath (Join-Path $ReportDirectory 'd3d11-no-fallback.txt') -Raw
+$noFallbackPassed = -not $noFallback.Passed -and $noFallbackText -match 'Unable to initialize Direct3D 11' -and $noFallbackText -notmatch 'scenes passed'
+$rows.Add([ordered]@{ Name = 'd3d11-no-fallback-is-error'; Passed = [bool]$noFallbackPassed; Required = $true })
+Write-Host ("{0} d3d11-no-fallback-is-error" -f $(if ($noFallbackPassed) { 'PASS' } else { 'FAIL' }))
+
+Remove-Item -Path (Join-Path $ReportDirectory 'out-*') -Recurse -Force -ErrorAction SilentlyContinue
+$failed = @($rows | Where-Object { $_.Required -and -not $_.Passed })
+$gpus = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { [ordered]@{ Name = $_.Name; DriverVersion = $_.DriverVersion } })
+[ordered]@{ SchemaVersion = 1; Passed = ($failed.Count -eq 0); Software = [bool]$Warp; GPUs = $gpus; Windows = [Environment]::OSVersion.VersionString; Tests = $rows.ToArray()
+    Limits = 'Synthetic scenes only. This is not evidence of the game being rendered correctly.' } |
+    ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $ReportDirectory 'report.json') -Encoding UTF8
+Write-Host "Report: $ReportDirectory"
+if ($failed.Count) { throw "$($failed.Count) of $($rows.Count) GPU tests failed: $(($failed | ForEach-Object { $_.Name }) -join ', ')" }
+Write-Host 'All required GPU tests passed.'

@@ -22,6 +22,8 @@
 /validation-builds/
 /launcher/out/
 /publish/
+/benchmarks/
+/dx11-test-backup/
 /reports/*.bin
 *.xex
 *.iso

@@ -4,6 +4,9 @@ param(
     [Parameter(Mandatory)][string]$RebuiltDirectory,
     [string]$ApplicationPath,
     [string]$LLVMReadObject = 'llvm-readobj',
+    # For a runtime with new features: exports may be added (changing the ordinals), but not
+    # removed. Only valid for applications importing by name, which is checked for ApplicationPath.
+    [switch]$AllowAdditionalExports,
     [Parameter(Mandatory)][string]$ReportPath
 )
 $ErrorActionPreference='Stop'
@@ -24,8 +27,10 @@ foreach($name in @('rexruntime.dll','rexgpu-xenos.dll')) {
     $names=@(Compare-Object @($a.Name | Sort-Object) @($b.Name | Sort-Object) -CaseSensitive)
     $ordinals=@(Compare-Object @($a | ForEach-Object { "$($_.Ordinal):$($_.Name)" } | Sort-Object) @($b | ForEach-Object { "$($_.Ordinal):$($_.Name)" } | Sort-Object) -CaseSensitive)
     $same=($names.Count -eq 0 -and $ordinals.Count -eq 0)
-    if(-not $same) { $passed=$false }
-    $rows += [ordered]@{Name=$name;ReferenceSHA256=(Get-FileHash -LiteralPath $reference -Algorithm SHA256).Hash;RebuiltSHA256=(Get-FileHash -LiteralPath $rebuilt -Algorithm SHA256).Hash;ReferenceExportCount=$a.Count;RebuiltExportCount=$b.Count;NamesAndOrdinalsMatch=$same;NameDifferences=@($names);OrdinalDifferences=@($ordinals)}
+    $removed=@($a.Name | Where-Object { $_ -cnotin $b.Name })
+    $compatible=$same -or ($AllowAdditionalExports -and $removed.Count -eq 0)
+    if(-not $compatible) { $passed=$false }
+    $rows += [ordered]@{Name=$name;ReferenceSHA256=(Get-FileHash -LiteralPath $reference -Algorithm SHA256).Hash;RebuiltSHA256=(Get-FileHash -LiteralPath $rebuilt -Algorithm SHA256).Hash;ReferenceExportCount=$a.Count;RebuiltExportCount=$b.Count;NamesAndOrdinalsMatch=$same;RemovedExports=$removed;NameDifferences=@($names);OrdinalDifferences=@($ordinals)}
     if($name -eq 'rexruntime.dll') { $runtimeExports=$b }
 }
 $imports=$null
@@ -37,9 +42,10 @@ if($ApplicationPath) {
     $symbols=@([regex]::Matches($block.Groups[1].Value,'(?m)^\s+Symbol: (.*?) \((\d+)\)') | ForEach-Object { [pscustomobject]@{Name=$_.Groups[1].Value;Ordinal=[int]$_.Groups[2].Value} })
     $missing=@($symbols | Where-Object { if($_.Name) { $_.Name -cnotin $runtimeExports.Name } else { $_.Ordinal -notin $runtimeExports.Ordinal } })
     if($missing.Count) { $passed=$false }
+    if($AllowAdditionalExports -and @($symbols | Where-Object {-not $_.Name}).Count) { $passed=$false }
     $imports=[ordered]@{ApplicationSHA256=(Get-FileHash -LiteralPath $ApplicationPath -Algorithm SHA256).Hash;RuntimeImports=$symbols.Count;AllNamed=(@($symbols | Where-Object {-not $_.Name}).Count -eq 0);AllSatisfied=($missing.Count -eq 0);Missing=$missing}
 }
 $report=[ordered]@{SchemaVersion=1;Passed=$passed;RuntimeDLLs=$rows;Application=$imports;Limitations=@('Export-name/ordinal and import compatibility checks; not a full C++ layout or behavioral ABI proof.','No game launched; modified source can change semantics without changing exports.')}
 $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding UTF8
 if(-not $passed) { throw 'Runtime interface comparison failed; see report.' }
-Write-Host 'Runtime export names and ordinals match; requested application imports are satisfied.'
+Write-Host ('Runtime export names {0}; requested application imports are satisfied.' -f $(if($AllowAdditionalExports) { 'are all still present' } else { 'and ordinals match' }))

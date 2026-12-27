@@ -13,7 +13,19 @@ param(
     [ValidateSet(1, 2, 3, 4)][int]$RenderScale,
     [ValidateRange(0, 16)][int]$Monitor,
     [switch]$Windowed,
-    [ValidateRange(-2, 32)][int]$Adapter = -1
+    [ValidateRange(-2, 32)][int]$Adapter = -1,
+    # Graphics API. Without this, the saved setting is used (Direct3D 12 if never changed).
+    [ValidateSet('d3d12', 'd3d11')][string]$Backend,
+    # Direct3D 11 only. 11_0: what a GeForce GTX 400/500 supports, on any GPU. max: also optional features.
+    [ValidateSet('11_0', 'max')][string]$FeatureLevel,
+    # Direct3D 11 only. Video memory to assume, such as 1280 for a GeForce GTX 570. 0 for the actual size.
+    [ValidateRange(0, 65536)][int]$MemoryBudgetMB,
+    # Direct3D 11 only. Direct3D debug layer (needs the Graphics Tools optional feature of Windows).
+    [switch]$DebugLayer,
+    # Write per-frame statistics (CSV) and a summary (JSON) of either API to logs\performance.
+    [switch]$Telemetry,
+    # Seconds to leave out of the summary after the first frame, for reaching the measured scene.
+    [ValidateRange(0, 3600)][int]$TelemetrySkipSeconds = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,6 +42,16 @@ try {
     $executable = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
     if (-not $executable) {
         throw 'skate2.exe is missing. If you downloaded the source, follow docs/BUILD.md. If you have a player package, extract all of its files before launching.'
+    }
+
+    if ($Backend -eq 'd3d11' -or $Telemetry) {
+        # An older runtime ignores the options it doesn't know, and would use Direct3D 12.
+        $plugin = Join-Path (Split-Path -Parent $executable) 'rexgpu-xenos.dll'
+        $hasD3D11 = (Test-Path -LiteralPath $plugin -PathType Leaf) -and
+            [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($plugin)).Contains('d3d11_feature_level')
+        if (-not $hasD3D11) {
+            throw 'The installed runtime has no Direct3D 11 support. Copy rexruntime.dll and rexgpu-xenos.dll from the Direct3D 11 package beside skate2.exe. Direct3D 12 was not started instead.'
+        }
     }
 
     $appRoot = $launchRoot
@@ -61,6 +83,24 @@ try {
         "--game_data_root=$gameRoot", "--user_data_root=$userRoot", "--cache_root=$cacheRoot",
         '--gpu_plugin=xenos', '--input_backend=sdl', '--render_target_path_d3d12=rov'
     )
+    if ($Backend) { $arguments += "--gpu_backend=$Backend" }
+    if ($Backend -eq 'd3d11') {
+        $arguments += '--d3d11_present_idleclean_sync=' + ([bool]$PresentIdleCleanSync).ToString().ToLowerInvariant()
+        if ($PSBoundParameters.ContainsKey('Adapter')) { $arguments += "--d3d11_adapter=$Adapter" }
+        if ($FeatureLevel) { $arguments += "--d3d11_feature_level=$FeatureLevel" }
+        if ($PSBoundParameters.ContainsKey('MemoryBudgetMB')) { $arguments += "--d3d11_memory_budget_mb=$MemoryBudgetMB" }
+        if ($DebugLayer) { $arguments += '--d3d11_debug=true' }
+    } elseif ($FeatureLevel -or $DebugLayer -or $PSBoundParameters.ContainsKey('MemoryBudgetMB')) {
+        throw '-FeatureLevel, -MemoryBudgetMB and -DebugLayer need -Backend d3d11.'
+    }
+    if ($Telemetry) {
+        $telemetryRoot = Join-Path (Split-Path -Parent $executable) 'logs\performance'
+        $telemetryName = 'gpu-{0}-{1}' -f (Get-Date -Format 'yyyyMMdd-HHmmss'), ([guid]::NewGuid().ToString('N').Substring(0, 6))
+        if (-not $CheckOnly) { [IO.Directory]::CreateDirectory($telemetryRoot) | Out-Null }
+        $telemetryPath = Join-Path $telemetryRoot $telemetryName
+        $arguments += @("--gpu_telemetry_csv=$telemetryPath.csv", "--gpu_telemetry_json=$telemetryPath.json",
+            "--gpu_telemetry_skip_seconds=$TelemetrySkipSeconds")
+    }
     if ($KeyboardTest) { $arguments += '--mnk_mode=true' }
     if ($InputDiagnostics) { $arguments += '--input_diag=true' }
     if ($PSBoundParameters.ContainsKey('FrameRate')) { $arguments += "--skate2_frame_rate=$($FrameRate.ToLowerInvariant())" }
@@ -103,7 +143,10 @@ try {
     $gameProcess = Start-Process -FilePath $executable -ArgumentList $quotedArguments `
         -WorkingDirectory (Split-Path -Parent $executable) -PassThru -Wait
     $exitCode = $gameProcess.ExitCode
-    if ($exitCode -ne 0) { throw "Skate 2 exited with code $exitCode. Check the logs folder beside the executable." }
+    if ($exitCode -ne 0) {
+        $hint = if ($Backend -eq 'd3d11') { ' If the GPU or its driver has no Direct3D 11 support (feature level 11_0), the log says so. Direct3D 12 is never used instead automatically.' } else { '' }
+        throw "Skate 2 exited with code $exitCode. Check the logs folder beside the executable.$hint"
+    }
 } catch {
     Write-Host ("Skate 2 could not start: " + $_.Exception.Message) -ForegroundColor Red
     exit 1

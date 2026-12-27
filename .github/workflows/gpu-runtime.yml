@@ -1,0 +1,70 @@
+name: GPU runtime
+
+# Builds the patched runtime for Windows and runs the synthetic GPU tests on the software
+# adapter (WARP). No game files are involved.
+on:
+  push:
+    branches: [main, 'd3d11-*']
+    paths-ignore: ['**.md', 'licenses/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gpu-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the pinned SDK
+        run: .\scripts\Bootstrap-Skate2Sdk.ps1
+      - name: Build
+        run: .\scripts\Build-Skate2GpuRuntime.ps1 -Jobs 4
+      - name: Test on WARP
+        id: tests
+        run: .\scripts\Test-Skate2Gpu.ps1 -BinaryDirectory tools\rexglue-sdk-source\out\win-amd64\Release -ReportDirectory reports\gpu -Warp
+      - name: Check launchers
+        if: ${{ !cancelled() }}
+        run: .\scripts\tests\Test-PlayerLaunchers.ps1
+      - name: Upload test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gpu-test-reports
+          path: reports/
+          if-no-files-found: warn
+      - name: Compare the interface with the released runtime
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only the exports and imports are read. Nothing of the release is uploaded.
+          $release = Join-Path $env:RUNNER_TEMP 'release'
+          gh release download v0.1.1 -R christianortel/skate2-recompile-pc -p '*.zip' -D $release
+          if ($LASTEXITCODE -ne 0) { throw 'The release could not be downloaded.' }
+          $directory = $null
+          foreach ($zip in Get-ChildItem $release -Filter *.zip) {
+            $target = Join-Path $release $zip.BaseName
+            Expand-Archive -LiteralPath $zip.FullName -DestinationPath $target
+            $exe = Get-ChildItem $target -Recurse -Filter skate2.exe | Select-Object -First 1
+            if ($exe) { $directory = $exe.Directory.FullName }
+          }
+          if (-not $directory) { throw 'No skate2.exe in the release.' }
+          .\scripts\Test-Skate2RuntimeABI.ps1 -ReferenceDirectory $directory -RebuiltDirectory tools\rexglue-sdk-source\out\win-amd64\Release -ApplicationPath (Join-Path $directory 'skate2.exe') -AllowAdditionalExports -ReportPath reports\abi.json
+      - name: Package
+        run: .\scripts\Package-Skate2D3D11.ps1 -Destination packages\dx11 -TestReport reports\gpu\report.json -AbiReport reports\abi.json
+      - name: Upload the test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Skate2-DX11-Test-Windows-x64
+          path: packages/dx11/
+          if-no-files-found: error
