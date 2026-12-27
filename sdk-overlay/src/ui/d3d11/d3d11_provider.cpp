@@ -63,6 +63,36 @@ bool D3D11Provider::IsD3D11APIAvailable() {
   return available;
 }
 
+void D3D11Provider::LogDebugMessages() {
+  if (!info_queue_) {
+    return;
+  }
+  constexpr uint32_t kMaxCountPerMessage = 5;
+  UINT64 message_count = info_queue_->GetNumStoredMessagesAllowedByRetrievalFilter();
+  std::vector<uint8_t> buffer;
+  for (UINT64 i = 0; i < message_count; ++i) {
+    SIZE_T size = 0;
+    if (FAILED(info_queue_->GetMessage(i, nullptr, &size)) || !size) {
+      continue;
+    }
+    buffer.resize(size);
+    auto* message = reinterpret_cast<D3D11_MESSAGE*>(buffer.data());
+    if (FAILED(info_queue_->GetMessage(i, message, &size)) ||
+        ++debug_message_counts_[uint32_t(message->ID)] > kMaxCountPerMessage) {
+      continue;
+    }
+    std::string_view description(message->pDescription);
+    if (message->Severity <= D3D11_MESSAGE_SEVERITY_ERROR) {
+      REXLOG_ERROR("Direct3D 11 debug layer: {}", description);
+    } else {
+      REXLOG_WARN("Direct3D 11 debug layer: {}", description);
+    }
+  }
+  if (message_count) {
+    info_queue_->ClearStoredMessages();
+  }
+}
+
 std::unique_ptr<D3D11Provider> D3D11Provider::Create() {
   std::unique_ptr<D3D11Provider> provider(new D3D11Provider);
   if (!provider->Initialize()) {
@@ -77,6 +107,7 @@ std::unique_ptr<D3D11Provider> D3D11Provider::Create() {
 }
 
 D3D11Provider::~D3D11Provider() {
+  info_queue_.Reset();
   if (immediate_context_ != nullptr) {
     // Not ClearState: nothing else may be using the context at this point, but
     // the owner of its state (the command processor) is responsible for it.
@@ -290,15 +321,14 @@ bool D3D11Provider::Initialize() {
   multithread_->SetMultithreadProtected(TRUE);
 
   if (debug_layer_enabled_) {
-    Microsoft::WRL::ComPtr<ID3D11InfoQueue> info_queue;
-    if (SUCCEEDED(device_->QueryInterface(IID_PPV_ARGS(&info_queue)))) {
+    if (SUCCEEDED(device_->QueryInterface(IID_PPV_ARGS(&info_queue_)))) {
       D3D11_MESSAGE_SEVERITY denied_severities[] = {
           D3D11_MESSAGE_SEVERITY_INFO,
       };
       D3D11_INFO_QUEUE_FILTER filter = {};
       filter.DenyList.NumSeverities = UINT(rex::countof(denied_severities));
       filter.DenyList.pSeverityList = denied_severities;
-      info_queue->PushStorageFilter(&filter);
+      info_queue_->PushStorageFilter(&filter);
     }
   }
 

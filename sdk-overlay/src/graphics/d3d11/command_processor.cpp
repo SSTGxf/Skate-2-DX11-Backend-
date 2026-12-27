@@ -644,6 +644,7 @@ void D3D11CommandProcessor::ShutdownContext() {
     UpdateCompletedFrame();
   }
   telemetry_.Shutdown();
+  GetD3D11Provider().LogDebugMessages();
   if (memexport_unsupported_logged_) {
     REXGPU_WARN("Some memory exports have not been performed, see the messages above");
   }
@@ -1290,7 +1291,10 @@ void D3D11CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
   telemetry_.EndFrame();
 }
 
-void D3D11CommandProcessor::OnCpuVisibleSynchronization() { FlushScheduledReadbacks(); }
+void D3D11CommandProcessor::OnCpuVisibleSynchronization() {
+  FlushScheduledReadbacks();
+  GetD3D11Provider().LogDebugMessages();
+}
 
 void D3D11CommandProcessor::OnPrimaryBufferEnd() {
   // Let the GPU start working on what has been recorded so far.

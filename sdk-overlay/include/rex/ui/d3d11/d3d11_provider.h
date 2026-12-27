@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <string>
+#include <unordered_map>
 
 #include <rex/ui/d3d11/d3d11_api.h>
 #include <rex/ui/graphics_provider.h>
@@ -105,6 +106,10 @@ class D3D11Provider : public GraphicsProvider {
   // the device has more.
   bool IsFeatureLevel11_0Compatibility() const { return feature_level_11_0_compatibility_; }
   bool IsDebugLayerEnabled() const { return debug_layer_enabled_; }
+  // Moves the messages of the debug layer to the log, since usually there's no debugger to
+  // see them in. Does nothing without the debug layer. Every kind of message is logged only a
+  // few times. For calling from the thread owning the immediate context.
+  void LogDebugMessages();
   // Optional, false in the 11_0 compatibility mode.
   bool IsPSSpecifiedStencilReferenceSupported() const {
     return ps_specified_stencil_reference_supported_;
@@ -125,6 +130,10 @@ class D3D11Provider : public GraphicsProvider {
   D3D11Provider() = default;
 
   bool Initialize();
+
+  // Not owned beyond the device.
+  Microsoft::WRL::ComPtr<ID3D11InfoQueue> info_queue_;
+  std::unordered_map<uint32_t, uint32_t> debug_message_counts_;
 
   typedef HRESULT(WINAPI* PFNCreateDXGIFactory1)(REFIID riid, _COM_Outptr_ void** ppFactory);
   typedef HRESULT(WINAPI* PFNDXGIGetDebugInterface1)(UINT Flags, REFIID riid,
