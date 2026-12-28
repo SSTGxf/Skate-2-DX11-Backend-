@@ -27,6 +27,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch the pinned SDK
         run: .\scripts\Bootstrap-Skate2Sdk.ps1
+      - name: Check launchers
+        run: |
+          .\scripts\tests\Test-PlayerLaunchers.ps1
+          .\scripts\tests\Test-BuildInvocation.ps1
+          # The last of the commands it tests fails on purpose.
+          exit 0
       - name: Install the documented LLVM version
         run: |
           # The one on the runner changes, and can be older than what's needed.
@@ -45,13 +51,6 @@ jobs:
       - name: Try the optimization search on WARP
         if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
         run: .\scripts\Search-Skate2Optimizations.ps1 -BinaryDirectory tools\rexglue-sdk-source\out\win-amd64\Release -ReportDirectory reports\optimizations -Warp -Frames 10 -Repeat 1 -Candidates none, extent, lazy, all
-      - name: Check launchers
-        if: ${{ !cancelled() }}
-        run: |
-          .\scripts\tests\Test-PlayerLaunchers.ps1
-          .\scripts\tests\Test-BuildInvocation.ps1
-          # The last of the commands it tests fails on purpose.
-          exit 0
       - name: Upload test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
