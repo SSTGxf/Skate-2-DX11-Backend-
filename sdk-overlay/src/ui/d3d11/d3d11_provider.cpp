@@ -362,6 +362,11 @@ bool D3D11Provider::Initialize() {
       D3D11_INFO_QUEUE_FILTER filter = {};
       filter.DenyList.NumSeverities = UINT(rex::countof(denied_severities));
       filter.DenyList.pSeverityList = denied_severities;
+      // Usual on the Xbox 360: a pixel shader writing a color while only depth is drawn. The
+      // behavior is defined, the message itself says so.
+      D3D11_MESSAGE_ID denied_ids[] = {D3D11_MESSAGE_ID_DEVICE_DRAW_RENDERTARGETVIEW_NOT_SET};
+      filter.DenyList.NumIDs = UINT(rex::countof(denied_ids));
+      filter.DenyList.pIDList = denied_ids;
       info_queue_->PushStorageFilter(&filter);
     }
   }

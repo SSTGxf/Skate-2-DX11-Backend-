@@ -121,7 +121,7 @@ foreach ($configuration in @($Scales | ForEach-Object { @{ Scale = $_; Optimizat
     $debugLog = @(Get-Content -LiteralPath (Join-Path $ReportDirectory "$name.log") -ErrorAction SilentlyContinue)
     if (@($debugLog | Where-Object { $_ -match 'device with the debug layer \(HRESULT' }).Count) { Write-Host 'INFO The debug layer is not installed.'; continue }
     $messages = @($debugLog | Where-Object { $_ -match 'Direct3D 11 debug layer: ' })
-    $messages | Select-Object -First 10 | ForEach-Object { Write-Host "     $_" }
+    $messages -replace '^.*Direct3D 11 debug layer: ', '' | Group-Object | Select-Object -First 20 | ForEach-Object { "$($_.Count)x $($_.Name)" } | ForEach-Object { Write-Host "     $_" }
     $clean = $debugLog.Count -gt 0 -and $messages.Count -eq 0
     $rows.Add([ordered]@{ Name = "$name-no-messages"; Passed = $clean; Required = $true })
     Write-Host ("{0} {1}-no-messages" -f $(if ($clean) { 'PASS' } else { 'FAIL' }), $name)
