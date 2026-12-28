@@ -4,7 +4,7 @@
 
 | Environment | Test | Result |
 | --- | --- | --- |
-| Windows Server 2022, Direct3D 11 on WARP, feature level 11_0 | 42 scenes at 1× and 2× | All pass, and the debug layer reports nothing |
+| Windows Server 2022, Direct3D 11 on WARP, feature level 11_0 | All scenes at 1× and 2×, with and without the [optimizations](D3D11_OPTIMIZATIONS.md) | See the latest Actions run |
 | Same, `d3d11_feature_level=max` | 42 scenes at 1× and 2× | All pass |
 | Same | Direct3D 11 against Direct3D 12 `rtv`, 1× | No difference beyond the tolerance |
 | Same | Shader storage, 1 MB memory budget, window and fullscreen, missing adapter | All pass |
@@ -22,7 +22,7 @@ The runs of the game are in the [README](../README.md#direct3d-11-test-results),
 
 ## What the synthetic tests do
 
-`gpu_backend_test` sends Xbox 360 GPU commands and shaders to the real plugin and checks the guest memory afterwards. It has 42 scenes: clears, primitives, indices, depth and stencil, blending, multiple targets, EDRAM aliasing between formats, wraparound, 2x and 4x MSAA, render to texture, 12 texture formats, tessellation, occlusion queries, vertex coherency, memory export and swaps. It can write the results to files, and compare those of two backends byte by byte.
+`gpu_backend_test` sends Xbox 360 GPU commands and shaders to the real plugin and checks the guest memory afterwards. It has 78 scenes: clears, primitives, indices, depth and stencil, blending, multiple targets, EDRAM aliasing between formats, wraparound, 2x and 4x MSAA, render to texture, 12 texture formats, tessellation, occlusion queries, vertex coherency, memory export, swaps, and EDRAM contents changing the owner in random sequences. It can write the results to files, and compare those of two backends byte by byte.
 
 `d3d11_unit_test` covers the shader storage (every byte damaged in turn, and truncation), statistics, bytecode conversion and scaled memory.
 
@@ -77,6 +77,14 @@ Play for 60 minutes with DX11 at 60 FPS. Then check that the game exits normally
 | 60 minutes without a crash | Step 6 |
 
 These are targets. None is met until measured.
+
+## v0.2.0 on the GTX 570
+
+1. **Install.cmd**, and select the game folder.
+2. **Compare Optimizations.cmd**, and type `GTX 570`. No game needed. Send `selftest\reports\optimizations-*\optimizations.json`.
+3. **Launch Skate 2 - GTX 570 Baseline.cmd**: skate for 3 minutes.
+4. **Launch Skate 2 - GTX 570 Optimized.cmd**: the same route.
+5. Send both logs and the JSON and CSV files. If something looks wrong only in the second one, take a screenshot: that's a bug, no matter how fast it is.
 
 ## GTX 570 checklist
 

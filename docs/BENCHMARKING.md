@@ -48,6 +48,31 @@ Repeat for `original` (30 FPS) and `60`. Empty means not measured.
 
 PCIe Gen2 is set in the BIOS, for the slot. Check `PcieLinksDuringRun` in the results: it must say 2 during the run.
 
+## Optimizations (v0.2.0)
+
+Without the game, on any GPU, in a few minutes: **Compare Optimizations.cmd** in the test package. It rejects every set of [optimizations](D3D11_OPTIMIZATIONS.md) that changes a test image, and ranks the others by GPU time. From a console: `scripts\Search-Skate2Optimizations.ps1 -AdapterName "GTX 570"`. The winner is a candidate for the game, not a result.
+
+In the game: the same route, camera, resolution, clocks and length for all runs, at least 3 minutes of skating after loading, and no other program using the GPU. Alternate between the two of a pair, and repeat 3 times.
+
+| # | GPU | `-Optimizations` | Launcher or command |
+| --- | --- | --- | --- |
+| 1 | GTX 570 | `none` | Launch Skate 2 - GTX 570 Baseline.cmd |
+| 2 | GTX 570 | `lazy,clear,known` | command below |
+| 3 | GTX 570 | `overwrite` | command below |
+| 4 | GTX 570 | `lazy` | command below |
+| 5 | GTX 570 | `lazy,stencil,known` | command below |
+| 6 | GTX 570 | `resolve` | command below |
+| 7 | GTX 570 | `all` | Launch Skate 2 - GTX 570 Optimized.cmd |
+| 8 | RX 5700 XT | `none` | Launch Skate 2 - DX11.cmd |
+| 9 | RX 5700 XT | `all` | Launch Skate 2 - DX11 Optimized.cmd |
+| 10 | RX 5700 XT | Direct3D 12 | Launch Skate 2 - DX12.cmd |
+
+Start with 1 and 7. The rest is for finding out where the difference comes from.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Launch-Skate2.ps1 -Backend d3d11 -AdapterName "GTX 570" -RenderScale 1 -FrameRate unlimited -Telemetry -Optimizations "lazy,stencil,known"
+```
+
 ## What the numbers are
 
 - **Guest frames** are what the game rendered. The 1% low is the average of the slowest 1% of frames, not the 99th percentile, which is listed separately.

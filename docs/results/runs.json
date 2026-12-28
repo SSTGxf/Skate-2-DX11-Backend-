@@ -217,5 +217,23 @@
     "failed_draws": 0,
     "gameplay_fps": 13.819268673968729,
     "gameplay_low_1_percent_fps": 4.930695378434568
+  },
+  {
+    "date": "2026-12-27 18:41",
+    "gpu": "AMD Radeon RX 5700 XT",
+    "api": "DX11",
+    "mode": "unlimited",
+    "scale": "2",
+    "clean_exit": true,
+    "gpu_errors": 0,
+    "second": "22",
+    "name": "20261227-1841-dx11",
+    "build": "906cfb4",
+    "note": "Longest run so far, 4.5 minutes. The build is known from its stencil scan setting, so it's not the latest one. Moving EDRAM contents took 7.3 of 20.5 ms of the GPU time in gameplay",
+    "average_fps": 61.308,
+    "low_1_percent_fps": 26.271,
+    "failed_draws": 0,
+    "gameplay_fps": 48.44855228396293,
+    "gameplay_low_1_percent_fps": 25.72316112355767
   }
 ]

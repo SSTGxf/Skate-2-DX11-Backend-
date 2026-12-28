@@ -6,8 +6,8 @@ For the port in general, see [known issues](KNOWN_ISSUES.md).
 
 | What | State |
 | --- | --- |
-| The game | Never run with this backend. Rendering, performance and stability are unknown |
-| RX 5700 XT, GTX 570, any physical GPU | Never run. All results are from software adapters |
+| Most of the game | Only a few minutes at a time were played on the RX 5700 XT and the GTX 570. No 60-minute session yet |
+| The [optimizations](D3D11_OPTIMIZATIONS.md) of v0.2.0 | Never run on a physical GPU or in the game. Off unless turned on |
 | Simultaneous VSync, VRR, overlays | Only a window, fullscreen changes and the UI were checked, on software |
 | GPU reset or driver crash | Detected and reported, but never provoked in a test |
 | Adaptive tessellation | Implemented, but only the discrete and continuous modes have tests |
@@ -22,7 +22,8 @@ The runs themselves are in the [README](../README.md#direct3d-11-test-results).
 | 2 to 3 FPS | Fixed: the presentation blocked the rendering |
 | 30 FPS in gameplay on the RX 5700 XT | Improved to about 50 at 2x, with dips to 46 in a busy area. The limit is the CPU time of about 5,000 draws per frame. Being worked on |
 | Pauses when loading or entering a new area | Fewer, not gone. The shader cache was cleared on every change of resolution scale, which is fixed |
-| 16 FPS on the GTX 570 | Being worked on. Moving data between render targets that share EDRAM takes about two thirds of the GPU time (45 of 67 ms on average). A first attempt to skip unneeded stencil passes made the same menu slower (79 ms per frame instead of 65), so it's off by default |
+| The overlay of RivaTuner Statistics Server (MSI Afterburner) doesn't show | Reported after the fix above. It now gets the state most games have when presenting. **Not confirmed yet.** If it still doesn't show, the log says whether it was loaded at all, and `-OverlayCompatibility` can be tried |
+| 16 FPS on the GTX 570 | [Optimizations](D3D11_OPTIMIZATIONS.md) to be tested. Moving data between render targets that share EDRAM takes about two thirds of the GPU time (45 of 67 ms on average). A first attempt to skip unneeded stencil passes made the same menu slower (79 ms per frame instead of 65), so it's off by default |
 | The GTX 570 hangs (`0x887A0006`) | Three runs in a row hung within 3 to 20 seconds, with driver 388.13 on a card reported as overclocked. The next one, with driver 391.35 and the same build, ran for 130 seconds without a problem. So it's likely the overclock or the older driver, not the backend. An earlier build ran for 150 seconds with 388.13 |
 
 ## Unsupported

@@ -74,7 +74,7 @@ Draws always wait for their shaders. There is no mode that skips draws while com
 
 ## EDRAM
 
-The Xbox 360 GPU renders to 10 MB of embedded memory that games address freely. Each range has an owner among host render targets. When a draw uses a range owned by another target, the contents are transferred by drawing with a shader that reinterprets the bits: between formats, color and depth, MSAA modes and pitches, including surfaces that wrap around the end. Without 8 stencil bits in one pass (`SV_StencilRef` is optional, and absent on Fermi), stencil is transferred one bit at a time, in eight passes.
+The Xbox 360 GPU renders to 10 MB of embedded memory that games address freely. Each range has an owner among host render targets. When a draw uses a range owned by another target, the contents are transferred by drawing with a shader that reinterprets the bits: between formats, color and depth, MSAA modes and pitches, including surfaces that wrap around the end. By default, that's done as soon as the owner changes. The [optimizations](D3D11_OPTIMIZATIONS.md) delay it until the contents are needed, and avoid it if they aren't. Without 8 stencil bits in one pass (`SV_StencilRef` is optional, and absent on Fermi), stencil is transferred one bit at a time, in eight passes.
 
 Resolves run on the GPU: the source is dumped to an EDRAM buffer by compute, then copied to guest memory in its tiled layout. Nothing is read back to the CPU unless readback is enabled.
 
@@ -97,7 +97,7 @@ Textures not used recently are evicted when the total passes the budget. What th
 
 A flip-model swap chain is used where Windows supports it, with tearing when allowed, and a blit-model one otherwise. The guest and the display are independent: the newest guest frame is shown at each presentation. Statistics count presents submitted, presents displayed, presents that repeated a guest frame, and guest frames never shown, so duplicated frames can be told from slow rendering.
 
-Overlays such as RivaTuner Statistics Server draw from inside `Present`, on the game's own Direct3D 11 context. So presenting is done under the context lock and with a separate context state. It never waits for the display there, because that would stop the game's rendering: a frame latency waitable object is awaited before, without a lock. `present_locked_us` in the statistics is the time the lock was held.
+Overlays such as RivaTuner Statistics Server draw from inside `Present`, on the game's own Direct3D 11 context. So presenting is done under the context lock and with a separate context state, which has the back buffer and its viewport bound for the overlay. If an overlay is loaded, the log says so. `--d3d11_present_separate_state=false` (`-OverlayCompatibility`) shares the state instead, which can corrupt the picture. It never waits for the display there, because that would stop the game's rendering: a frame latency waitable object is awaited before, without a lock. `present_locked_us` in the statistics is the time the lock was held.
 
 ## Credits
 

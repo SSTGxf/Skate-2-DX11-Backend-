@@ -13,6 +13,7 @@ Every run of the game so far, newest first, on one PC running Windows 11. **Targ
 <!-- results:begin -->
 | Run | GPU | API, scale, mode | Average FPS | Gameplay FPS (1% low) | Build | Notes | Files |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-27 18:41 | RX 5700 XT | DX11, 2×, unlimited | 61.3 | **48.4** (25.7) | 906cfb4 | Longest run so far, 4.5 minutes. The build is known from its stencil scan setting, so it's not the latest one. Moving EDRAM contents took 7.3 of 20.5 ms of the GPU time in gameplay | [log](docs/results/20261227-1841-dx11.log), [stats](docs/results/20261227-1841-dx11.json), [frames](docs/results/20261227-1841-dx11.csv.gz) |
 | 2026-12-27 18:02 | GTX 570 | DX11, 1×, unlimited | 14.5 | **13.8** (4.9) | 906cfb4 | No hang, driver 391.35. Stencil scan on, which makes it slower. 45 of 67 ms are transfers between render targets | [log](docs/results/20261227-1802-dx11.log), [stats](docs/results/20261227-1802-dx11.json), [frames](docs/results/20261227-1802-dx11.csv.gz) |
 | 2026-12-27 17:57 | GTX 570 | DX11, 1×, unlimited | not recorded | - | 906cfb4 | **GPU hang** after 3 s, driver 388.13, reported as overclocked. Stencil scan on | [log](docs/results/20261227-1757-dx11.log) |
 | 2026-12-27 17:56 | GTX 570 | DX11, 1×, unlimited | 24.2 | - | 906cfb4 | **GPU hang** after 16 s, driver 388.13, reported as overclocked. Never left the menus. Stencil scan on | [log](docs/results/20261227-1756-dx11.log), [stats](docs/results/20261227-1756-dx11.json), [frames](docs/results/20261227-1756-dx11.csv.gz) |
@@ -86,6 +87,7 @@ Testing includes Free Skate, campaign progression, instant replay, save/reload, 
 | [Known issues and roadmap](docs/KNOWN_ISSUES.md) | Current limitations and planned work |
 | [How it works](docs/HOW_IT_WORKS.md) | Recompilation approach and project credits |
 | [Direct3D 11 backend](docs/D3D11_BACKEND.md) | Settings, architecture and credits |
+| [Direct3D 11 optimizations](docs/D3D11_OPTIMIZATIONS.md) | v0.2.0 for the GTX 570: switches, design, validation |
 | [Testing Direct3D 11](docs/D3D11_TESTING.md) | Results, RX 5700 XT procedure, GTX 570 checklist |
 | [Direct3D 11 known issues](docs/D3D11_KNOWN_ISSUES.md) | Limits and what isn't verified |
 | [Benchmarking](docs/BENCHMARKING.md) | Comparing the backends |
