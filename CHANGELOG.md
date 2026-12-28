@@ -4,7 +4,7 @@ The game port itself has its own [release notes](docs/RELEASE_NOTES.md).
 
 ## v0.2.0, Fermi (test build)
 
-Not a stable release: not validated on a physical GPU yet.
+Not a stable release: only short runs on physical GPUs so far, and the picture isn't confirmed.
 
 ### Added
 
@@ -17,6 +17,7 @@ Not a stable release: not validated on a physical GPU yet.
 
 ### Fixed
 
+- Direct3D 11: `-AdapterName`, and so the GTX 570 launchers, used the high-performance GPU instead of the named one
 - Direct3D 11: resolving the part of a render target after the end of the EDRAM gave zeros
 - Direct3D 11: presenting gives overlays the state they expect. For the overlay of MSI Afterburner not showing, to be confirmed
 

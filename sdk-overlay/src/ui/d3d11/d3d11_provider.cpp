@@ -6,12 +6,14 @@
  ******************************************************************************
  */
 
-#include <algorithm>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include <rex/math.h>
+#include <rex/ui/d3d11/adapter_selection.h>
 #include <rex/ui/d3d11/d3d11_immediate_drawer.h>
 #include <rex/ui/d3d11/d3d11_presenter.h>
 #include <rex/ui/d3d11/d3d11_provider.h>
@@ -205,81 +207,55 @@ bool D3D11Provider::Initialize() {
   // Choose the adapter like the Direct3D 12 provider. Without a forced one,
   // the high-performance GPU first: EnumAdapters1 lists a laptop's integrated
   // GPU first.
+  std::vector<Microsoft::WRL::ComPtr<IDXGIAdapter1>> adapters;
+  std::vector<AdapterCandidate> candidates;
+  std::vector<LUID> adapter_luids;
+  std::string adapter_names;
+  Microsoft::WRL::ComPtr<IDXGIAdapter1> enumerated_adapter;
+  for (UINT i = 0; dxgi_factory_->EnumAdapters1(i, enumerated_adapter.ReleaseAndGetAddressOf()) == S_OK;
+       ++i) {
+    DXGI_ADAPTER_DESC1 candidate_desc = {};
+    enumerated_adapter->GetDesc1(&candidate_desc);
+    candidates.push_back({WideToUtf8(candidate_desc.Description),
+                          (candidate_desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0});
+    adapter_names += (adapter_names.empty() ? "" : ", ") + candidates.back().name;
+    adapter_luids.push_back(candidate_desc.AdapterLuid);
+    adapters.push_back(enumerated_adapter);
+  }
+  std::vector<size_t> high_performance_order;
+  Microsoft::WRL::ComPtr<IDXGIFactory6> dxgi_factory6;
+  if (SUCCEEDED(dxgi_factory_->QueryInterface(IID_PPV_ARGS(&dxgi_factory6)))) {
+    for (UINT i = 0;
+         dxgi_factory6->EnumAdapterByGpuPreference(
+             i, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+             IID_PPV_ARGS(enumerated_adapter.ReleaseAndGetAddressOf())) == S_OK;
+         ++i) {
+      DXGI_ADAPTER_DESC1 preferred_desc;
+      if (FAILED(enumerated_adapter->GetDesc1(&preferred_desc))) {
+        continue;
+      }
+      for (size_t j = 0; j < adapter_luids.size(); ++j) {
+        if (adapter_luids[j].LowPart == preferred_desc.AdapterLuid.LowPart &&
+            adapter_luids[j].HighPart == preferred_desc.AdapterLuid.HighPart) {
+          high_performance_order.push_back(j);
+          break;
+        }
+      }
+    }
+  }
+  const std::string adapter_name_part = REXCVAR_GET(d3d11_adapter_name);
   const int32_t adapter_cvar = REXCVAR_GET(d3d11_adapter);
-  IDXGIAdapter1* adapter = nullptr;
-  auto to_lower = [](std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; });
-    return text;
-  };
-  const std::string adapter_name_part = to_lower(REXCVAR_GET(d3d11_adapter_name));
-  if (!adapter_name_part.empty()) {
-    std::string adapter_names;
-    for (UINT i = 0; dxgi_factory_->EnumAdapters1(i, &adapter) == S_OK; ++i) {
-      DXGI_ADAPTER_DESC1 adapter_desc;
-      if (SUCCEEDED(adapter->GetDesc1(&adapter_desc))) {
-        std::string name = WideToUtf8(adapter_desc.Description);
-        if (to_lower(name).find(adapter_name_part) != std::string::npos &&
-            adapter_supports_11_0(adapter)) {
-          break;
-        }
-        adapter_names += (adapter_names.empty() ? "" : ", ") + name;
-      }
-      adapter->Release();
-      adapter = nullptr;
-    }
-    if (!adapter) {
-      REXLOG_ERROR(
-          "No adapter with \"{}\" in its name supports Direct3D 11 with the feature level 11_0. "
-          "Not using another one instead. Found: {}",
-          REXCVAR_GET(d3d11_adapter_name), adapter_names);
-      return false;
-    }
-  }
-  if (adapter_cvar == -1) {
-    Microsoft::WRL::ComPtr<IDXGIFactory6> dxgi_factory6;
-    if (SUCCEEDED(dxgi_factory_->QueryInterface(IID_PPV_ARGS(&dxgi_factory6)))) {
-      for (UINT i = 0; dxgi_factory6->EnumAdapterByGpuPreference(
-                           i, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter)) == S_OK;
-           ++i) {
-        DXGI_ADAPTER_DESC1 adapter_desc;
-        if (SUCCEEDED(adapter->GetDesc1(&adapter_desc)) &&
-            !(adapter_desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) && adapter_supports_11_0(adapter)) {
-          break;
-        }
-        adapter->Release();
-        adapter = nullptr;
-      }
-    }
-  }
-  for (UINT adapter_index = 0;
-       adapter == nullptr && dxgi_factory_->EnumAdapters1(adapter_index, &adapter) == S_OK;
-       ++adapter_index) {
-    DXGI_ADAPTER_DESC1 adapter_desc;
-    if (SUCCEEDED(adapter->GetDesc1(&adapter_desc)) && adapter_supports_11_0(adapter)) {
-      bool is_software = (adapter_desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
-      if (adapter_cvar >= 0) {
-        if (adapter_index == UINT(adapter_cvar)) {
-          break;
-        }
-      } else if (adapter_cvar == -2) {
-        if (is_software) {
-          break;
-        }
-      } else if (!is_software) {
-        break;
-      }
-    }
-    adapter->Release();
-    adapter = nullptr;
-  }
-  if (adapter == nullptr) {
+  const std::optional<size_t> adapter_index =
+      SelectAdapter(candidates, high_performance_order, adapter_name_part, adapter_cvar,
+                    [&](size_t i) { return adapter_supports_11_0(adapters[i].Get()); });
+  if (!adapter_index) {
     REXLOG_ERROR(
-        "Failed to get an adapter supporting Direct3D 11 with the feature level "
-        "11_0 (d3d11_adapter {})",
-        adapter_cvar);
+        "Failed to get an adapter supporting Direct3D 11 with the feature level 11_0 "
+        "(d3d11_adapter_name \"{}\", d3d11_adapter {}). Not using another one instead. Found: {}",
+        adapter_name_part, adapter_cvar, adapter_names);
     return false;
   }
+  IDXGIAdapter1* adapter = adapters[*adapter_index].Detach();
   adapter_ = adapter;
   DXGI_ADAPTER_DESC1 adapter_desc;
   if (FAILED(adapter_->GetDesc1(&adapter_desc))) {

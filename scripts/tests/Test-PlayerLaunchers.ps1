@@ -148,8 +148,8 @@ $wrappers = @(
     @{ Name='Launch Skate 2 - DX11.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=2; FeatureLevel='max'; Telemetry='True' } },
     @{ Name='Launch Skate 2 - DX11 Performance.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=1; FeatureLevel='max'; Telemetry='True' } },
     @{ Name='Launch Skate 2 - DX11 Optimized.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=2; FeatureLevel='max'; Telemetry='True'; Optimizations='all' } },
-    @{ Name='Launch Skate 2 - GTX 570 Optimized.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; AdapterName='GTX 570'; FrameRate='unlimited'; RenderScale=1; Telemetry='True'; TransferTrace=12; Optimizations='all' } },
-    @{ Name='Launch Skate 2 - GTX 570 Baseline.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; AdapterName='GTX 570'; FrameRate='unlimited'; RenderScale=1; Telemetry='True'; TransferTrace=12; Optimizations='none' } },
+    @{ Name='Launch Skate 2 - GTX 570 Optimized.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; AdapterName='GTX 570'; FrameRate='unlimited'; RenderScale=1; Telemetry='True'; Optimizations='all' } },
+    @{ Name='Launch Skate 2 - GTX 570 Baseline.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; AdapterName='GTX 570'; FrameRate='unlimited'; RenderScale=1; Telemetry='True'; Optimizations='none' } },
     @{ Name='Launch Skate 2 - DX12.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d12'; FrameRate='unlimited'; RenderScale=2 } },
     @{ Name='Launch Skate 2 - DX11 Diagnostics.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=1; DebugLayer='True'; Diagnostics='True'; Telemetry='True' } }
 )

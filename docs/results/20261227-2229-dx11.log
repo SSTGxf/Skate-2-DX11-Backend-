@@ -1,0 +1,69 @@
+[2026-12-27 22:29:50.369] [info] [core] [t4684] Skate 2 frame-rate mode: unlimited (guest refresh 60.000000 Hz; clocks unchanged)
+[2026-12-27 22:29:50.369] [warning] [core] [t4684] Skate 2 mode unlimited is experimental: higher-rate simulation, replay, animation and audio timing remain under validation.
+[2026-12-27 22:29:50.370] [info] [sys] [t4684] GPU plugin 'xenos': graphics backend 'd3d11'
+[2026-12-27 22:29:50.418] [info] [gpu] [t4684] DXGI adapter: NVIDIA GeForce GTX 570 (vendor 0x10DE, device 0x1081)
+[2026-12-27 22:29:50.461] [info] [gpu] [t4684] Direct3D 11 device:
+* Feature level: 11_0 (compatibility mode, no optional features used)
+* Driver: 23.21.13.9135
+* Dedicated video memory: 1224 MB
+* Stencil reference output from pixel shaders: no
+* Debug layer: no
+* Driver command lists: yes
+* Driver concurrent creates: yes
+* R10G10B10A2_UNORM typed UAV store: yes
+* DXGI 1.2 factory: yes
+[2026-12-27 22:29:50.559] [info] [core] [t4684] D3D11Presenter: 1680x1050 FLIP_DISCARD swap chain with tearing, awaitable
+[2026-12-27 22:29:50.559] [info] [sys] [t4684] Guest memory arena mapped: virtual base 0x0000000200000000, physical base 0x0000000300000000
+[2026-12-27 22:29:50.600] [info] [gpu] [t21132] D3D11RenderTargetCache: host render targets, 1x1 resolution scale, native 2x MSAA, stencil transfers in eight passes, optimizations: clear,overwrite,lazy,stencil,known,batching,extent,resolve,shaders,memory
+[2026-12-27 22:29:50.603] [info] [core] [t4684] Function table initialized for module: code=82310000-82D09958, image=82000000-82F10000
+[2026-12-27 22:29:50.701] [warning] [core] [t4684] SDL GameControllerDB: file 'gamecontrollerdb.txt' does not exist.
+[2026-12-27 22:29:50.701] [info] [core] [t4684] SDL input driver initialized successfully
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting async_shader_compilation=false
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting readback_resolve=none
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting readback_memexport=true
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting readback_memexport_fast=true
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting clear_memory_page_state=true
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting render_target_path_d3d12=rov
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting vsync=true
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting video_mode_refresh_rate=60.000000
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting d3d12_present_idleclean_sync=true
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting skate2_frame_rate=unlimited
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting resolution_scale=1
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting draw_resolution_scale_x=1
+[2026-12-27 22:29:50.839] [info] [core] [t4684] Graphics setting draw_resolution_scale_y=1
+[2026-12-27 22:29:50.840] [info] [core] [t4684] Initializing shader storage for title 4541087F...
+[2026-12-27 22:29:50.863] [info] [gpu] [t21132] D3D11 shader storage: 127 guest shaders loaded, 140 modifications translated in 17 ms, host shaders created in 5 ms on 16 threads
+[2026-12-27 22:29:50.970] [warning] [krnl] [t22656] [NtCreateFile] FAILED: path='d:\data\audio\french\' -> 0xc000000f
+[2026-12-27 22:29:50.970] [warning] [fs] [t22656] VFS: 'dlcbig:\data\audio\french\' -> [no device]
+[2026-12-27 22:29:50.970] [error] [fs] [t22656] ResolvePath(dlcbig:\data\audio\french\) failed - device not found
+[2026-12-27 22:29:50.970] [info] [gpu] [t22656] SetInterruptCallback(823A67B8, 40002980)
+[2026-12-27 22:29:51.039] [info] [core] [t22656] SDL OnControllerDeviceAdded: "Xbox One Controller", JoystickType(1), GameControllerType(3), VendorID(0x045E), ProductID(0x02FF)
+[2026-12-27 22:29:51.039] [info] [core] [t22656] SDL OnControllerDeviceAdded: connection order 0, device 1.
+[2026-12-27 22:29:51.131] [warning] [krnl] [t22656] IoDismountVolumeByFileHandle(0xf800020c) - stub
+[2026-12-27 22:29:51.131] [warning] [krnl] [t22656] IoDismountVolumeByFileHandle(0xf800020c) - stub
+[2026-12-27 22:29:51.326] [info] [apu] [t21776] audio endpoint '(removed)': 2 ch, 48000 Hz, format 0x8120; submitting 2 ch
+[2026-12-27 22:29:51.326] [info] [apu] [t21776] audio output routing: follows system default
+[2026-12-27 22:29:51.345] [warning] [krnl] [t21776] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 22:29:51.465] [warning] [krnl] [t21776] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 22:29:51.909] [info] [core] [t4684] D3D11Presenter: overlay RivaTuner Statistics Server is loaded, separate context state
+[2026-12-27 22:29:54.205] [warning] [krnl] [t22656] [NtCreateFile] FAILED: path='d:\data\content\recipe\createacharacter\' -> 0xc000000f
+[2026-12-27 22:29:54.208] [warning] [krnl] [t19164] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\button_item2.rx2' -> 0xc000000f
+[2026-12-27 22:29:54.209] [warning] [krnl] [t19164] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\button_menu.rx2' -> 0xc000000f
+[2026-12-27 22:30:06.972] [warning] [krnl] [t21776] [NtCreateFile] FAILED: path='d:\data\content\global_locators\' -> 0xc000000f
+[2026-12-27 22:30:10.186] [warning] [krnl] [t20172] [NtCreateFile] FAILED: path='rmcsave:\24.H' -> 0xc000000f
+[2026-12-27 22:30:10.186] [warning] [krnl] [t20172] [NtCreateFile] FAILED: path='rmcsave:\24.B' -> 0xc000000f
+[2026-12-27 22:30:10.312] [warning] [krnl] [t22844] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 22:30:10.372] [warning] [krnl] [t22844] [NtCreateFile] FAILED: path='d:\data\scene\' -> 0xc000000f
+[2026-12-27 22:30:10.542] [warning] [krnl] [t22656] [NtCreateFile] FAILED: path='d:\data\fe\languages\english\' -> 0xc000000f
+[2026-12-27 22:30:10.593] [warning] [krnl] [t22656] [NtCreateFile] FAILED: path='d:\data\fe\subtitles\' -> 0xc000000f
+[2026-12-27 22:30:10.626] [warning] [krnl] [t22656] [NtCreateFile] FAILED: path='d:\data\content\global_locators\' -> 0xc000000f
+[2026-12-27 22:30:21.445] [info] [gpu] [t21132] D3D11RenderTargetCache: Destroyed RT @ 0t, <16t>, 4xMSAA, k_8_8_8_8, not used for 1260 frames
+[2026-12-27 22:30:38.593] [warning] [krnl] [t19164] [NtCreateFile] FAILED: path='d:\data\fe\source\screens\starthub\starthubmenu' -> 0xc000000f
+[2026-12-27 22:30:38.593] [warning] [krnl] [t19164] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\challenge_info' -> 0xc000000f
+[2026-12-27 22:30:38.594] [warning] [krnl] [t19164] [NtCreateFile] FAILED: path='d:\data\fe\source\controls\image_renderer' -> 0xc000000f
+[2026-12-27 22:30:51.953] [info] [gpu] [t21132] D3D11RenderTargetCache: Destroyed RT @ 0t, <29t>, 4xMSAA, k_8_8_8_8, not used for 1259 frames
+[2026-12-27 22:30:51.953] [info] [gpu] [t21132] D3D11RenderTargetCache: Destroyed RT @ 1024t, <29t>, 4xMSAA, kD24S8, not used for 1259 frames
+[2026-12-27 22:30:51.953] [info] [gpu] [t21132] D3D11RenderTargetCache: Destroyed RT @ 1024t, <8t>, 1xMSAA, k_8_8_8_8, not used for 1260 frames
+[2026-12-27 22:30:59.703] [info] [core] [t4684] Window closing, shutting down...
+[2026-12-27 22:30:59.713] [info] [core] [t22592] Execution complete
+[2026-12-27 22:30:59.904] [info] [core] [t4684] Title terminated; hard-exiting process.

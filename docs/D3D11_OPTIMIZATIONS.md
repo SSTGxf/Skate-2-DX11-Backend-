@@ -1,6 +1,6 @@
 # Direct3D 11 optimizations (v0.2.0, Fermi)
 
-**State: test build.** Everything here passes the synthetic tests with identical images. None of it has been measured in the game on a physical GPU yet, so it's all off unless a launcher or a setting turns it on.
+**State: test build.** Everything here passes the synthetic tests with identical images. In the first run on a GTX 570, `all` took gameplay from 15.5 to 44.1 FPS. The picture hasn't been confirmed there yet and the run was short, so it's all off unless a launcher or a setting turns it on.
 
 ## Why
 
@@ -8,7 +8,7 @@ In the recorded runs, Skate 2 moves about 43,000 to 48,000 EDRAM tiles between r
 
 Most of this can't be needed by the game. The likely reason is the way the game lays out the EDRAM: color from tile 0, and depth from tile 1024. A full-screen effect drawn without a height limit looks like it uses everything from tile 0 to the end. So the depth buffer is converted to color, with nothing being drawn there, and then back to depth for the next draw. Without `SV_StencilRef`, which Fermi doesn't have, each way back takes ten passes over the area: depth, a stencil clear, and eight stencil bits.
 
-`-TransferTrace` records what really happens, which is how this will be confirmed.
+`-TransferTrace` records what really happens. It writes a lot to the log, so don't use it when measuring speed.
 
 ## Switches
 
@@ -89,13 +89,29 @@ What isn't in any of the parts of the GPU time is mostly the game's own renderin
 | Each switch alone, and everything without it | Identical bytes |
 | 96 more random scenes | Identical bytes |
 | Against Direct3D 12 `rtv`, except for the wraparound scenes | Identical bytes |
-| A physical GPU, or the game | **Not tested** |
+| The game on a GTX 570, 70 seconds | Runs, no failed draws. The picture is **not confirmed** |
 
-All of it was on software: a Vulkan driver through Wine, and, except for the 96 more scenes, Windows Server 2022 with WARP in the [Actions](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions) of this repository, where the debug layer reports nothing either.
+All of it except for the game was on software: a Vulkan driver through Wine, and, except for the 96 more scenes, Windows Server 2022 with WARP in the [Actions](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions) of this repository, where the debug layer reports nothing either.
 
 **CPU time.** The tracking takes about 1.2 ms per frame in the worst case that was made up for it, with the whole EDRAM changing the owner 30 times (measured on a server CPU). With `extent`, the owner changes much less.
 
-In a frame made to use the EDRAM the way Skate 2 does, copied tiles went from 24,704 to 554, and stencil passes from 56 to 1. **This is a count of the work in a made-up frame, not a frame rate.** How much of it the game's own frames need is what has to be measured now.
+In a frame made to use the EDRAM the way Skate 2 does, copied tiles went from 24,704 to 554, and stencil passes from 56 to 1. **This is a count of the work in a made-up frame, not a frame rate.**
+
+## In the game
+
+GTX 570, 1×, driver 391.35, build 3e2a516, frames with more than 3,500 draws. The routes weren't the same.
+
+| | `none` | `all` |
+| --- | --- | --- |
+| Frame rate | 15.5 FPS | 44.1 FPS |
+| 1% low | 5.5 FPS | 12.2 FPS |
+| GPU time | 64 ms | 22.1 ms |
+| EDRAM transfers | 39 ms | 1.3 ms |
+| Resolves | 8 ms | 6.2 ms |
+| Tiles transferred | 46,000 | 6,300 |
+| Stencil passes | 266 | 100 |
+
+The worst frames with `all` were 0.36 and 0.52 s long, with 17 and 15 pipelines created, and 36 and 47 MB uploaded. In gameplay, 5 of 1,236 frames took over 40 ms.
 
 **Precision.** Avoiding a copy also avoids its rounding. On devices that store 24-bit depth inexactly, each copy may change it by the smallest step, so there the optimized result is the more exact one. The random scenes only use values that every device stores exactly, so that the comparison can be strict. `edram_depth_precision` measures it for the device.
 

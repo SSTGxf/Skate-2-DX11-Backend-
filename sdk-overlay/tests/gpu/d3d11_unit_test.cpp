@@ -26,6 +26,7 @@
 #include <rex/graphics/d3d11/shader_storage.h>
 #include <rex/graphics/gpu_telemetry.h>
 #include <rex/logging.h>
+#include <rex/ui/d3d11/adapter_selection.h>
 #include <rex/ui/d3d11/d3d11_api.h>
 
 using namespace rex::graphics;
@@ -72,6 +73,33 @@ const Bytecode kShaderModel5_1Shaders[] = {
     SHADER(texture_load_32bpb_scaled_cs),
     SHADER(texture_load_dxt1_rgba8_cs),
 };
+
+void TestAdapterSelection() {
+  using rex::ui::d3d11::AdapterCandidate;
+  using rex::ui::d3d11::SelectAdapter;
+  const std::vector<AdapterCandidate> gpus = {{"AMD Radeon RX 5700 XT", false},
+                                              {"NVIDIA GeForce GTX 570", false},
+                                              {"Microsoft Basic Render Driver", true}};
+  const std::vector<size_t> fastest_first = {0, 1, 2};
+  auto all = [](size_t) { return true; };
+  auto select = [&](const char* name, int32_t index) {
+    return SelectAdapter(gpus, fastest_first, name, index, all);
+  };
+  // By name, even though another GPU is the high-performance one.
+  CHECK(select("GTX 570", -1) == 1);
+  CHECK(select("gtx 570", 0) == 1);
+  CHECK(select("5700", -1) == 0);
+  CHECK(!select("GTX 580", -1));
+  CHECK(!SelectAdapter(gpus, fastest_first, "GTX 570", -1, [](size_t i) { return i != 1; }));
+  CHECK(select("", 1) == 1);
+  CHECK(!select("", 3));
+  CHECK(!SelectAdapter(gpus, fastest_first, "", 1, [](size_t i) { return i != 1; }));
+  CHECK(select("", -2) == 2);
+  CHECK(select("", -1) == 0);
+  CHECK(SelectAdapter(gpus, {1, 0, 2}, "", -1, all) == 1);
+  CHECK(SelectAdapter(gpus, {}, "", -1, all) == 0);
+  CHECK(!SelectAdapter({gpus[2]}, {0}, "", -1, all));
+}
 
 void TestOptimizationSwitches() {
   CHECK(Optimizations::Parse("").ToString() == "none");
@@ -331,6 +359,7 @@ int main(int argc, char** argv) {
   TestShaderStorage();
   TestTelemetry();
   TestOptimizationSwitches();
+  TestAdapterSelection();
   TestEdramTracker();
   ComPtr<ID3D11Device> device;
   ComPtr<ID3D11DeviceContext> context;
