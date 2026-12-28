@@ -41,7 +41,7 @@ function Invoke-Test([string]$Name, [string]$Program, [string[]]$Arguments, [boo
     $text = $stdout.Result + $stderr.Result
     [IO.File]::WriteAllText($log, $text)
     $passed = -not $timedOut -and $process.ExitCode -eq 0
-    $lines = @($text -split "`r?`n" | Where-Object { $_ -match 'FAILED|FATAL|MISSING|Failed|scenes passed|comparison failures|^Passed|window test|Direct3D 11 device' })
+    $lines = @($text -split "`r?`n" | Where-Object { $_ -match 'FAILED|FATAL|MISSING|Failed|scenes passed|comparison failures|^Passed|window test|Direct3D 10 interface|Direct3D 11 device' })
     Write-Host ("{0} {1}" -f $(if ($passed) { 'PASS' } elseif ($Required) { 'FAIL' } else { 'INFO' }), $Name)
     $lines | Select-Object -First 25 | ForEach-Object { Write-Host "     $_" }
     if (-not $passed) { Write-Host "     exit code $($process.ExitCode)$(if ($timedOut) { ', timed out' }), see $log" }
@@ -120,7 +120,11 @@ Write-Host ("{0} d3d11-storage-used" -f $(if ($storagePassed) { 'PASS' } else { 
 Invoke-Test 'd3d11-memory-budget' 'gpu_backend_test.exe' @('--d3d11_optimizations=all', '--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_memory_budget_mb=1')
 Invoke-Test 'd3d11-window' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=120')
 # Overlays draw from inside of Present, which must not affect what the game draws.
-Invoke-Test 'd3d11-overlay' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=40', '--test_overlay=true', '--d3d11_optimizations=all')
+Invoke-Test 'd3d11-overlay' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=200', '--test_overlay=true', '--d3d11_present_measure_overlay=true', '--d3d11_optimizations=all')
+$overlayLog = Join-Path $ReportDirectory 'd3d11-overlay.log'
+$overlayPassed = (Test-Path -LiteralPath $overlayLog) -and (Get-Content -LiteralPath $overlayLog -Raw) -match 'overlay test draws'
+$rows.Add([ordered]@{ Name = 'd3d11-overlay-noticed'; Passed = $overlayPassed; Required = $true; ExitCode = 0; Summary = @() })
+Write-Host ("{0} d3d11-overlay-noticed" -f $(if ($overlayPassed) { 'PASS' } else { 'FAIL' }))
 # An adapter that doesn't exist must be an error, not a switch to another adapter or API.
 Invoke-Test 'd3d11-no-fallback' 'gpu_backend_test.exe' @('--test_backend=d3d11', '--d3d11_adapter=31') $false
 $noFallback = $rows[$rows.Count - 1]

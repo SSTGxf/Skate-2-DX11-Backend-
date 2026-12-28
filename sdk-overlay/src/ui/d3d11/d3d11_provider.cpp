@@ -40,6 +40,12 @@ REXCVAR_DEFINE_STRING(d3d11_feature_level, "11_0", "UI/D3D11",
     .allowed({"11_0", "max"})
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+REXCVAR_DEFINE_BOOL(d3d11_present_separate_state, true, "UI/D3D11",
+                    "Present with a separate context state, so overlays drawing with the context "
+                    "can't change the state used for rendering. Disabling this is only for "
+                    "overlays that don't work otherwise, and can corrupt the picture")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 namespace rex::ui::d3d11 {
 
 namespace {
@@ -114,6 +120,8 @@ std::unique_ptr<D3D11Provider> D3D11Provider::Create() {
 }
 
 D3D11Provider::~D3D11Provider() {
+  present_context_state_.Reset();
+  immediate_context_1_.Reset();
   info_queue_.Reset();
   if (immediate_context_ != nullptr) {
     // Not ClearState: nothing else may be using the context at this point, but
@@ -329,6 +337,22 @@ bool D3D11Provider::Initialize() {
     return false;
   }
   multithread_->SetMultithreadProtected(TRUE);
+
+  // Before anything is bound. See GetPresentContextState.
+  if (REXCVAR_GET(d3d11_present_separate_state)) {
+    Microsoft::WRL::ComPtr<ID3D11Device1> device_1;
+    Microsoft::WRL::ComPtr<ID3DDeviceContextState> own_state;
+    if (SUCCEEDED(device_->QueryInterface(IID_PPV_ARGS(&device_1))) &&
+        SUCCEEDED(immediate_context_->QueryInterface(IID_PPV_ARGS(&immediate_context_1_))) &&
+        SUCCEEDED(device_1->CreateDeviceContextState(0, &feature_level_, 1, D3D11_SDK_VERSION,
+                                                     __uuidof(ID3D11Device1), nullptr,
+                                                     &own_state))) {
+      immediate_context_1_->SwapDeviceContextState(own_state.Get(), &present_context_state_);
+    }
+    if (!present_context_state_) {
+      REXLOG_INFO("Direct3D 11: no separate context state for presenting");
+    }
+  }
 
   if (debug_layer_enabled_) {
     if (SUCCEEDED(device_->QueryInterface(IID_PPV_ARGS(&info_queue_)))) {

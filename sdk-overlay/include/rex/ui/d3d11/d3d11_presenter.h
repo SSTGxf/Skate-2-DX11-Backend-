@@ -256,11 +256,24 @@ class D3D11Presenter final : public Presenter {
 
   const D3D11Provider& provider_;
 
-  // The immediate context has this state while presenting, so overlays hooking the
-  // presentation can't change that of the command processor. Null before Direct3D 11.1.
-  Microsoft::WRL::ComPtr<ID3D11DeviceContext1> immediate_context_1_;
-  Microsoft::WRL::ComPtr<ID3DDeviceContextState> present_context_state_;
-  bool is_overlay_logged_ = false;
+  // Overlays draw from inside of Present. Used only under the context lock.
+  enum class OverlayAttempt {
+    // Presenting never waits in the lock.
+    kNotWaiting,
+    // Without DXGI_PRESENT_DO_NOT_WAIT, in case the overlay doesn't expect it.
+    kWaiting,
+    // Nothing helped, presenting like in kNotWaiting.
+    kNotDrawing,
+    kDrawing,
+  };
+  // Begins overlay_query_ if this presentation needs to be measured.
+  bool BeginOverlayMeasurement(ID3D11DeviceContext* context);
+  const char* overlay_name_ = nullptr;
+  Microsoft::WRL::ComPtr<ID3D11Query> overlay_query_;
+  OverlayAttempt overlay_attempt_ = OverlayAttempt::kNotWaiting;
+  bool is_overlay_query_pending_ = false;
+  uint32_t overlay_present_count_ = 0;
+  uint32_t overlay_empty_sample_count_ = 0;
 
   // Whether DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING is supported by DXGI (depends in
   // particular on the Windows 10 version and hardware support), primarily for

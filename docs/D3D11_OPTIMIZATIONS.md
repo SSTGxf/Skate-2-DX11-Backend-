@@ -1,6 +1,6 @@
 # Direct3D 11 optimizations (v0.2.0, Fermi)
 
-**State: test build.** Everything here passes the synthetic tests with identical images. In the first run on a GTX 570, `all` took gameplay from 15.5 to 44.1 FPS. The picture hasn't been confirmed there yet and the run was short, so it's all off unless a launcher or a setting turns it on.
+**State: test build.** Everything here passes the synthetic tests with identical images. In the first run on a GTX 570, `all` took gameplay from 15.5 to 44.1 FPS. The picture looked right to the player, but the run was only 70 seconds long, so it's all off unless a launcher or a setting turns it on.
 
 ## Why
 
@@ -89,7 +89,7 @@ What isn't in any of the parts of the GPU time is mostly the game's own renderin
 | Each switch alone, and everything without it | Identical bytes |
 | 96 more random scenes | Identical bytes |
 | Against Direct3D 12 `rtv`, except for the wraparound scenes | Identical bytes |
-| The game on a GTX 570, 70 seconds | Runs, no failed draws. The picture is **not confirmed** |
+| The game on a GTX 570, 70 seconds | No failed draws, and the picture looked right to the player. Not compared with `none` side by side |
 
 All of it except for the game was on software: a Vulkan driver through Wine, and, except for the 96 more scenes, Windows Server 2022 with WARP in the [Actions](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions) of this repository, where the debug layer reports nothing either.
 

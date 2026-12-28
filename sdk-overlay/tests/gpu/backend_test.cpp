@@ -66,6 +66,7 @@
 #endif
 #include <windows.h>
 // After windows.h.
+#include <d3d10_1.h>
 #include <d3d11.h>
 #include <dbghelp.h>
 #include <tlhelp32.h>
@@ -2304,6 +2305,13 @@ int Compare(const std::string& directories) {
 // application draws from another thread at that time, both get broken.
 namespace overlay {
 
+namespace shaders {
+#include "../../src/ui/shaders/bytecode/d3d11_5_0/guest_output_triangle_strip_rect_vs.h"
+}  // namespace shaders
+Microsoft::WRL::ComPtr<ID3D11VertexShader> vertex_shader;
+// Of the interface of Direct3D 10, which overlays may use on a Direct3D 11 device.
+std::atomic<uint32_t> d3d10_working_count = 0;
+
 using PresentFunction = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
 PresentFunction original_present = nullptr;
 std::atomic<uint32_t> present_count = 0;
@@ -2331,6 +2339,27 @@ HRESULT STDMETHODCALLTYPE Present(IDXGISwapChain* swap_chain, UINT sync_interval
     swap_chain->GetBuffer(0, IID_PPV_ARGS(&back_buffer));
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> back_buffer_rtv;
     device->CreateRenderTargetView(back_buffer.Get(), nullptr, &back_buffer_rtv);
+    // One pixel, for the presenter to notice that something is drawn.
+    if (!vertex_shader) {
+      device->CreateVertexShader(shaders::guest_output_triangle_strip_rect_vs,
+                                 sizeof(shaders::guest_output_triangle_strip_rect_vs), nullptr,
+                                 &vertex_shader);
+    }
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> old_vertex_shader;
+    context->VSGetShader(&old_vertex_shader, nullptr, nullptr);
+    context->VSSetShader(vertex_shader.Get(), nullptr, 0);
+    context->Draw(3, 0);
+    context->VSSetShader(old_vertex_shader.Get(), nullptr, 0);
+    Microsoft::WRL::ComPtr<ID3D10Device> d3d10_device;
+    if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&d3d10_device)))) {
+      // Silently does nothing if the active context state doesn't allow Direct3D 10.
+      D3D10_VIEWPORT d3d10_viewports[D3D10_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+      UINT d3d10_viewport_count = D3D10_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+      d3d10_device->RSGetViewports(&d3d10_viewport_count, d3d10_viewports);
+      if (d3d10_viewport_count == 1 && d3d10_viewports[0].Width > 1) {
+        ++d3d10_working_count;
+      }
+    }
     // Many short batches, for the application to have the time to do something meanwhile.
     for (uint32_t i = 0; i < 50; ++i) {
       ID3D11RenderTargetView* old_rtvs[4] = {};
@@ -2423,6 +2452,7 @@ void Release() {
   vertex_buffer.Reset();
   rasterizer_state.Reset();
   depth_stencil_state.Reset();
+  vertex_shader.Reset();
 }
 
 }  // namespace overlay
@@ -2473,7 +2503,7 @@ int TestWindow(const std::string& backend, uint32_t frame_count) {
       g_scene = "window";
       auto start = std::chrono::steady_clock::now();
       for (uint32_t i = 0; i < frame_count; ++i) {
-        if (REXCVAR_GET(test_overlay)) {
+        if (REXCVAR_GET(test_overlay) && i < 40) {  // Takes memory every time.
           SceneManyDraws(gpu);
         }
         SceneSwap(gpu);
@@ -2501,6 +2531,8 @@ int TestWindow(const std::string& backend, uint32_t frame_count) {
   if (REXCVAR_GET(test_overlay)) {
     uint32_t count = overlay::present_count;
     std::printf("%u presents with the overlay, %d differences\n", count, g_failure_count);
+    std::printf("The Direct3D 10 interface works in %u of them\n",
+                overlay::d3d10_working_count.load());
     if (!count) {
       ++g_failure_count;
     }

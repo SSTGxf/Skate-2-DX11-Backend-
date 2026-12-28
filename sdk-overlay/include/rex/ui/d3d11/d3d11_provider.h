@@ -92,6 +92,14 @@ class D3D11Provider : public GraphicsProvider {
   ID3D10Multithread* GetMultithread() const { return multithread_; }
   [[nodiscard]] ContextLock LockImmediateContext() const { return ContextLock(multithread_); }
 
+  // The state the immediate context has while presenting. It's the original default state, the
+  // only one in which overlays hooking the presentation find the context as in most
+  // applications: with states made by CreateDeviceContextState, either the Direct3D 10 or the
+  // Direct3D 11 methods silently do nothing, and overlays may use both. Everything else uses
+  // a state of its own. Null if they aren't separate.
+  ID3DDeviceContextState* GetPresentContextState() const { return present_context_state_.Get(); }
+  ID3D11DeviceContext1* GetImmediateContext1() const { return immediate_context_1_.Get(); }
+
   // Adapter info.
   GpuVendorID GetAdapterVendorID() const { return adapter_vendor_id_; }
   uint32_t GetAdapterDeviceID() const { return adapter_device_id_; }
@@ -131,6 +139,8 @@ class D3D11Provider : public GraphicsProvider {
 
   bool Initialize();
 
+  Microsoft::WRL::ComPtr<ID3D11DeviceContext1> immediate_context_1_;
+  Microsoft::WRL::ComPtr<ID3DDeviceContextState> present_context_state_;
   // Not owned beyond the device.
   Microsoft::WRL::ComPtr<ID3D11InfoQueue> info_queue_;
   std::unordered_map<uint32_t, uint32_t> debug_message_counts_;

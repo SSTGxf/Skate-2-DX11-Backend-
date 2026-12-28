@@ -29,12 +29,6 @@ REXCVAR_DEFINE_BOOL(d3d11_allow_variable_refresh_rate_and_tearing, true, "UI/D3D
                     "Allow variable refresh rate and tearing (flip model swap chains on "
                     "DXGI with tearing support, while vsync is off)");
 
-REXCVAR_DEFINE_BOOL(d3d11_present_separate_state, true, "UI/D3D11",
-                    "Present with a separate context state, so overlays drawing with the context "
-                    "can't change the state used for rendering. Disabling this is only for "
-                    "overlays that don't work otherwise, and can corrupt the picture")
-    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
-
 REXCVAR_DEFINE_INT32(d3d11_present_sync_interval, 0, "UI/D3D11",
                      "Number of display refreshes to show each present for. 0: present as soon as "
                      "possible, replacing the frames still waiting to be displayed, for the "
@@ -46,6 +40,10 @@ REXCVAR_DEFINE_INT32(d3d11_max_frame_latency, 0, "UI/D3D11",
                      "Maximum number of frames DXGI allows to be queued for display (0 for the "
                      "default, which is 3)")
     .range(0, 16)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+REXCVAR_DEFINE_BOOL(d3d11_present_measure_overlay, false, "UI/D3D11",
+                    "For testing, look for overlays drawing even if no known one is loaded")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace rex::ui::d3d11 {
@@ -524,6 +522,85 @@ bool D3D11Presenter::AwaitPresentQueue(uint32_t timeout_ms) {
   return paint_context_.frame_latency_acquired;
 }
 
+bool D3D11Presenter::BeginOverlayMeasurement(ID3D11DeviceContext* context) {
+  // Presenting draws nothing by itself, so everything drawn during it is by an overlay. Whether
+  // one works can't be known in another way: being loaded doesn't mean it draws.
+  constexpr uint32_t kSamplePeriod = 30;
+  constexpr uint32_t kSamplesPerAttempt = 5;
+  const uint32_t present_index = overlay_present_count_++;
+  if (!overlay_name_) {
+    if (present_index % 60 != 59) {
+      return false;
+    }
+    // Loaded by the overlay itself, at any time.
+    if (GetModuleHandleW(L"RTSSHooks64.dll")) {
+      overlay_name_ = "RivaTuner Statistics Server";
+    } else if (GetModuleHandleW(L"GameOverlayRenderer64.dll")) {
+      overlay_name_ = "Steam";
+    } else if (REXCVAR_GET(d3d11_present_measure_overlay)) {
+      overlay_name_ = "test";
+    } else {
+      return false;
+    }
+    REXLOG_INFO("D3D11Presenter: overlay {} is loaded, {} context state", overlay_name_,
+                provider_.GetPresentContextState() ? "default" : "shared");
+    const D3D11_QUERY_DESC query_desc = {D3D11_QUERY_PIPELINE_STATISTICS, 0};
+    provider_.GetDevice()->CreateQuery(&query_desc, &overlay_query_);
+  }
+  if (!overlay_query_ || overlay_attempt_ == OverlayAttempt::kDrawing) {
+    return false;
+  }
+  if (is_overlay_query_pending_) {
+    D3D11_QUERY_DATA_PIPELINE_STATISTICS statistics = {};
+    HRESULT result = context->GetData(overlay_query_.Get(), &statistics, sizeof(statistics),
+                                      D3D11_ASYNC_GETDATA_DONOTFLUSH);
+    if (result != S_OK) {
+      if (FAILED(result)) {
+        overlay_query_.Reset();
+      }
+      return false;
+    }
+    is_overlay_query_pending_ = false;
+    if (statistics.IAPrimitives) {
+      REXLOG_INFO(
+          "D3D11Presenter: overlay {} draws: {} primitives, {} pixels, {}", overlay_name_,
+          statistics.IAPrimitives, statistics.PSInvocations,
+          overlay_attempt_ == OverlayAttempt::kWaiting ? "presenting with waiting" : "as usual");
+      if (overlay_attempt_ == OverlayAttempt::kNotDrawing) {
+        overlay_attempt_ = OverlayAttempt::kNotWaiting;
+      }
+      // Keep presenting the way that works.
+      if (overlay_attempt_ == OverlayAttempt::kNotWaiting) {
+        overlay_attempt_ = OverlayAttempt::kDrawing;
+      } else {
+        overlay_query_.Reset();
+      }
+      return false;
+    }
+    if (overlay_attempt_ != OverlayAttempt::kNotDrawing &&
+        ++overlay_empty_sample_count_ >= kSamplesPerAttempt) {
+      overlay_empty_sample_count_ = 0;
+      if (overlay_attempt_ == OverlayAttempt::kNotWaiting) {
+        overlay_attempt_ = OverlayAttempt::kWaiting;
+        REXLOG_INFO("D3D11Presenter: overlay {} draws nothing, trying to present with waiting",
+                    overlay_name_);
+      } else {
+        overlay_attempt_ = OverlayAttempt::kNotDrawing;
+        REXLOG_WARN("D3D11Presenter: overlay {} is loaded, but draws nothing. It may be hidden",
+                    overlay_name_);
+      }
+    }
+  }
+  // It may still be shown later, with a hotkey for example.
+  if (present_index % (overlay_attempt_ == OverlayAttempt::kNotDrawing ? kSamplePeriod * 10
+                                                                       : kSamplePeriod)) {
+    return false;
+  }
+  context->Begin(overlay_query_.Get());
+  is_overlay_query_pending_ = true;
+  return true;
+}
+
 HRESULT D3D11Presenter::ExecuteAndPresent(ID3D11CommandList* command_list, UINT sync_interval,
                                           UINT present_flags) {
   ID3D11DeviceContext* context = provider_.GetImmediateContext();
@@ -537,9 +614,9 @@ HRESULT D3D11Presenter::ExecuteAndPresent(ID3D11CommandList* command_list, UINT 
       D3D11Provider::ContextLock context_lock = provider_.LockImmediateContext();
       const auto lock_start = std::chrono::steady_clock::now();
       Microsoft::WRL::ComPtr<ID3DDeviceContextState> command_processor_state;
-      if (present_context_state_) {
-        immediate_context_1_->SwapDeviceContextState(present_context_state_.Get(),
-                                                     &command_processor_state);
+      if (provider_.GetPresentContextState()) {
+        provider_.GetImmediateContext1()->SwapDeviceContextState(
+            provider_.GetPresentContextState(), &command_processor_state);
       }
       if (command_list) {
         context->ExecuteCommandList(command_list, TRUE);
@@ -560,29 +637,25 @@ HRESULT D3D11Presenter::ExecuteAndPresent(ID3D11CommandList* command_list, UINT 
         context->RSSetScissorRects(1, &scissor);
         context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
       }
-      result = paint_context_.swap_chain->Present(sync_interval,
-                                                  present_flags | DXGI_PRESENT_DO_NOT_WAIT);
+      const bool is_overlay_measured = BeginOverlayMeasurement(context);
+      result = paint_context_.swap_chain->Present(
+          sync_interval, present_flags | (overlay_attempt_ == OverlayAttempt::kWaiting
+                                              ? 0
+                                              : DXGI_PRESENT_DO_NOT_WAIT));
+      if (is_overlay_measured) {
+        context->End(overlay_query_.Get());
+      }
       if (command_processor_state) {
         // Not to have the back buffer referenced when the swap chain is resized.
         context->ClearState();
-        immediate_context_1_->SwapDeviceContextState(command_processor_state.Get(), nullptr);
+        provider_.GetImmediateContext1()->SwapDeviceContextState(command_processor_state.Get(),
+                                                                nullptr);
       }
       stats_locked_microseconds_.fetch_add(
           uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
                        std::chrono::steady_clock::now() - lock_start)
                        .count()),
           std::memory_order_relaxed);
-    }
-    if (!is_overlay_logged_ && stats_submitted_.load(std::memory_order_relaxed) >= 60) {
-      // Loaded by the overlay itself, not necessarily at once.
-      is_overlay_logged_ = true;
-      for (const wchar_t* name : {L"RTSSHooks64.dll", L"GameOverlayRenderer64.dll"}) {
-        if (GetModuleHandleW(name)) {
-          REXLOG_INFO("D3D11Presenter: overlay {} is loaded, {} context state",
-                      name[0] == L'R' ? "RivaTuner Statistics Server" : "Steam",
-                      present_context_state_ ? "separate" : "shared");
-        }
-      }
     }
     if (result != DXGI_ERROR_WAS_STILL_DRAWING ||
         std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(100)) {
@@ -904,21 +977,6 @@ bool D3D11Presenter::InitializeSurfaceIndependent() {
   }
 
   ID3D11Device* device = provider_.GetDevice();
-
-  Microsoft::WRL::ComPtr<ID3D11Device1> device_1;
-  const D3D_FEATURE_LEVEL feature_level = provider_.GetFeatureLevel();
-  // With the behavior of the original Direct3D 11 interfaces, like in the default state, as that's
-  // what overlays use.
-  if (!REXCVAR_GET(d3d11_present_separate_state) ||
-      FAILED(device->QueryInterface(IID_PPV_ARGS(&device_1))) ||
-      FAILED(provider_.GetImmediateContext()->QueryInterface(
-          IID_PPV_ARGS(&immediate_context_1_))) ||
-      FAILED(device_1->CreateDeviceContextState(0, &feature_level, 1, D3D11_SDK_VERSION,
-                                                __uuidof(ID3D11Device), nullptr,
-                                                &present_context_state_))) {
-    present_context_state_.Reset();
-    REXLOG_INFO("D3D11Presenter: no separate context state for presenting");
-  }
 
   // Guest output painting shaders.
   if (FAILED(device->CreateVertexShader(shaders::guest_output_triangle_strip_rect_vs,
