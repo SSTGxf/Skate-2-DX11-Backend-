@@ -25,6 +25,8 @@ $rows = [Collections.Generic.List[object]]::new()
 function Invoke-Test([string]$Name, [string]$Program, [string[]]$Arguments, [bool]$Required = $true) {
     $log = Join-Path $ReportDirectory "$Name.txt"
     if ($AdapterName -and $Arguments -contains '--test_backend=d3d11' -and $Arguments -notcontains '--d3d11_adapter=31') { $Arguments += "--d3d11_adapter_name=$AdapterName" }
+    # Long logs continue in a new file, and the older parts are numbered.
+    Remove-Item -Path (Join-Path $ReportDirectory 'gpu_backend_test*.log') -Force -ErrorAction SilentlyContinue
     $process = [Diagnostics.Process]::new()
     $process.StartInfo.FileName = Join-Path $BinaryDirectory $Program
     $process.StartInfo.Arguments = ($Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
@@ -48,7 +50,18 @@ function Invoke-Test([string]$Name, [string]$Program, [string[]]$Arguments, [boo
     $testLog = Join-Path $ReportDirectory 'gpu_backend_test.log'
     if (Test-Path -LiteralPath $testLog -PathType Leaf) {
         $logCopy = Join-Path $ReportDirectory "$Name.log"
-        Move-Item -LiteralPath $testLog -Destination $logCopy -Force
+        $parts = @(Get-ChildItem -Path (Join-Path $ReportDirectory 'gpu_backend_test.*.log') |
+            Where-Object { $_.Name -match '^gpu_backend_test\.\d+\.log$' } |
+            Sort-Object { [int]($_.Name -replace '\D', '') } -Descending | ForEach-Object { $_.FullName }) + $testLog
+        if ($parts.Count -eq 1) { Move-Item -LiteralPath $testLog -Destination $logCopy -Force } else {
+            $writer = [IO.StreamWriter]::new($logCopy, $false)
+            foreach ($part in $parts) {
+                # A line for each unknown register is what makes them long.
+                foreach ($line in [IO.File]::ReadLines($part)) { if (-not $line.Contains('unknown register')) { $writer.WriteLine($line) } }
+                Remove-Item -LiteralPath $part -Force
+            }
+            $writer.Close()
+        }
         # Ended without reaching its own result.
         if ($timedOut -or $process.ExitCode -notin 0, 1) {
             Write-Host '     Last output:'
