@@ -4,7 +4,7 @@
 
 | Environment | Test | Result |
 | --- | --- | --- |
-| Windows Server 2022, Direct3D 11 on WARP, feature level 11_0 | All scenes at 1× and 2×, with and without the [optimizations](D3D11_OPTIMIZATIONS.md) | See the latest Actions run |
+| Windows Server 2022, Direct3D 11 on WARP, feature level 11_0 | All scenes at 1× and 2×, with and without the [optimizations](D3D11_OPTIMIZATIONS.md) | All pass, the images are identical, and the debug layer reports nothing |
 | Same, `d3d11_feature_level=max` | 42 scenes at 1× and 2× | All pass |
 | Same | Direct3D 11 against Direct3D 12 `rtv`, 1× | No difference beyond the tolerance |
 | Same | Shader storage, 1 MB memory budget, window and fullscreen, missing adapter | All pass |

@@ -91,7 +91,9 @@ What isn't in any of the parts of the GPU time is mostly the game's own renderin
 | Against Direct3D 12 `rtv`, except for the wraparound scenes | Identical bytes |
 | A physical GPU, or the game | **Not tested** |
 
-This was on a software Vulkan driver through Wine. The [Actions](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions) of this repository run it on Windows with WARP.
+All of it was on software: a Vulkan driver through Wine, and, except for the 96 more scenes, Windows Server 2022 with WARP in the [Actions](https://github.com/SSTGxf/Skate-2-DX11-Backend-/actions) of this repository, where the debug layer reports nothing either.
+
+**CPU time.** The tracking takes about 1.2 ms per frame in the worst case that was made up for it, with the whole EDRAM changing the owner 30 times (measured on a server CPU). With `extent`, the owner changes much less.
 
 In a frame made to use the EDRAM the way Skate 2 does, copied tiles went from 24,704 to 554, and stencil passes from 56 to 1. **This is a count of the work in a made-up frame, not a frame rate.** How much of it the game's own frames need is what has to be measured now.
 

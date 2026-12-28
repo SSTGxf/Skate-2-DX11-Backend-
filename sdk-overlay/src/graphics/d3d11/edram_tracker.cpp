@@ -191,6 +191,13 @@ void EdramTracker::SetOwner(Target dest, uint32_t start_tiles, uint32_t end_tile
     }
     it->tiles[aspect_index].Set(tile);
   };
+  // Usually only a few targets have anything pending.
+  std::vector<Target> other_pending_targets;
+  for (size_t j = 1; j < targets_.size(); ++j) {
+    if (targets_[j] && j != dest && targets_[j]->HasPending()) {
+      other_pending_targets.push_back(Target(j));
+    }
+  }
   bool any_changed = false;
   for (uint32_t tile = start_tiles; tile < end_tiles; ++tile) {
     Target source = owners_[tile];
@@ -227,15 +234,12 @@ void EdramTracker::SetOwner(Target dest, uint32_t start_tiles, uint32_t end_tile
       continue;
     }
     // What's going to be replaced in the destination may still have to be copied from it.
-    for (size_t j = 1; j < targets_.size(); ++j) {
-      if (!targets_[j] || j == dest || !targets_[j]->HasPending()) {
-        continue;
-      }
+    for (Target j : other_pending_targets) {
       const TargetState& other = *targets_[j];
       for (uint32_t i = 0; i < 2; ++i) {
         if (other.sources[i][tile] == dest &&
             (GetNeededAspects(other.info, uint8_t(1 << i), dest_state.info) & changed)) {
-          prepare(Target(j), i, tile);
+          prepare(j, i, tile);
         }
       }
     }
@@ -285,16 +289,16 @@ void EdramTracker::SetOwner(Target dest, uint32_t start_tiles, uint32_t end_tile
   }
 
   // Discard what was only needed by the previous owners.
-  for (size_t j = 1; j < targets_.size(); ++j) {
-    if (!targets_[j] || j == dest || !targets_[j]->HasPending()) {
+  for (Target j : other_pending_targets) {
+    TargetState& other = *targets_[j];
+    if (!other.HasPending()) {
       continue;
     }
-    TargetState& other = *targets_[j];
     for (uint32_t tile = start_tiles; tile < end_tiles; ++tile) {
       if (other.sources[0][tile] == kNone && other.sources[1][tile] == kNone) {
         continue;
       }
-      uint8_t needed = GetAspectsNeededByOwner(Target(j), tile);
+      uint8_t needed = GetAspectsNeededByOwner(j, tile);
       for (uint32_t i = 0; i < 2; ++i) {
         if (!(needed & (1 << i)) && other.sources[i][tile] != kNone) {
           ++statistics_.dead_tiles;

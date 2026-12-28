@@ -88,7 +88,7 @@ function Invoke-FixtureChild([string]$Executable, [string]$Arguments, [string]$R
 
 $stub = @'
 [CmdletBinding()]
-param([string]$FrameRate, [int]$RenderScale, [string]$GraphicsTest, [string]$Backend, [string]$FeatureLevel, [switch]$DebugLayer, [switch]$Diagnostics, [switch]$Telemetry)
+param([string]$FrameRate, [int]$RenderScale, [string]$GraphicsTest, [string]$Backend, [string]$FeatureLevel, [switch]$DebugLayer, [switch]$Diagnostics, [switch]$Telemetry, [string]$AdapterName, [string]$Optimizations, [int]$TransferTrace)
 $ErrorActionPreference = 'Stop'
 $received = @{}
 foreach ($name in $PSBoundParameters.Keys) { $received[$name] = if ($PSBoundParameters[$name] -is [switch]) { [string][bool]$PSBoundParameters[$name] } else { $PSBoundParameters[$name] } }
