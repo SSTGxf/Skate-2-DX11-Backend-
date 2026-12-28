@@ -78,6 +78,9 @@
 REXCVAR_DEFINE_STRING(test_backend, "d3d11", "Test", "Backend to test");
 REXCVAR_DEFINE_STRING(test_output, "", "Test", "Directory for the results");
 REXCVAR_DEFINE_STRING(test_compare, "", "Test", "Two directories to compare");
+REXCVAR_DEFINE_BOOL(test_compare_backends, false, "Test",
+                    "Whether the compared directories are of different backends, for skipping the "
+                    "scenes with a known difference");
 REXCVAR_DEFINE_INT32(test_window, 0, "Test", "Present this many frames to a window instead");
 REXCVAR_DEFINE_BOOL(test_overlay, false, "Test",
                     "With test_window, draw like overlays hooking IDXGISwapChain::Present do");
@@ -89,6 +92,14 @@ REXCVAR_DEFINE_INT32(test_transfer_benchmark, 0, "Test",
                      "Transfer between depth and color render targets in this many frames instead, "
                      "for measuring with --gpu_telemetry_json");
 REXCVAR_DEFINE_STRING(test_shader_storage, "", "Test", "Directory for the persistent shader storage");
+REXCVAR_DEFINE_INT32(test_frame_benchmark, 0, "Test",
+                     "Repeat a frame using the EDRAM like Skate 2 does this many times instead. "
+                     "Use with --gpu_telemetry_json for the results");
+REXCVAR_DEFINE_INT32(test_random_steps, 60, "Test",
+                     "Stop the random EDRAM scenes after this many operations, for finding the one "
+                     "with a different result");
+REXCVAR_DEFINE_INT32(test_random_seed, 0, "Test",
+                     "Added to the seeds of the random EDRAM scenes, for testing with more of them");
 REXCVAR_DEFINE_STRING(test_filter, "", "Test", "Only run the scenes containing this in the name");
 
 using namespace rex;
@@ -170,6 +181,8 @@ class Gpu {
     ring_ = Allocate(UINT32_C(1) << kRingSizeLog2, 4096);
     fence_ = Allocate(64, 64);
     graphics_->InitializeRingBuffer(Physical(ring_), kRingSizeLog2 - 3);
+    // Not of a scene.
+    scene_allocations_.clear();
     return true;
   }
 
@@ -191,7 +204,15 @@ class Gpu {
       std::exit(2);
     }
     std::memset(memory().TranslateVirtual(address), 0, size);
+    scene_allocations_.push_back(address);
     return address;
+  }
+  // Everything must have been executed.
+  void FreeSceneAllocations() {
+    for (uint32_t address : scene_allocations_) {
+      memory().SystemHeapFree(address);
+    }
+    scene_allocations_.clear();
   }
   static uint32_t Physical(uint32_t address) {
     // Not just a mask, there's an offset in the 0xE0000000 range.
@@ -521,6 +542,7 @@ class Gpu {
   uint32_t fence_value_ = 0;
   uint32_t write_pointer_ = 0;
   std::vector<uint32_t> commands_;
+  std::vector<uint32_t> scene_allocations_;
 };
 
 //
@@ -1428,6 +1450,403 @@ Outputs SceneManyDraws(Gpu& gpu) {
   return {color};
 }
 
+//
+// EDRAM contents changing the owner. Compared between the optimizations and the backends.
+//
+
+// In the EDRAM the way it's used by Skate 2 and other games: color with multisampled depth after
+// it, then the whole color memory for post-processing, and shadow maps.
+struct EdramTarget {
+  uint32_t base;
+  uint32_t width, height;
+  MsaaSamples msaa;
+  bool is_depth;
+  uint32_t format;
+};
+constexpr uint32_t kColor8888 = uint32_t(ColorRenderTargetFormat::k_8_8_8_8);
+constexpr uint32_t kD24S8 = uint32_t(DepthRenderTargetFormat::kD24S8);
+
+void SetEdramTarget(Gpu& gpu, const EdramTarget& target) {
+  gpu.SetSurface(target.width, target.msaa);
+  gpu.SetViewport(float(target.width), float(target.height));
+  gpu.SetScissor(0, 0, target.width, target.height);
+  if (target.is_depth) {
+    gpu.SetDepthTarget(target.base, DepthRenderTargetFormat(target.format));
+    gpu.SetRegister(XE_GPU_REG_RB_COLOR_MASK, UINT32_C(0));
+  } else {
+    gpu.SetColorTarget(0, target.base, ColorRenderTargetFormat(target.format));
+    gpu.SetRegister(XE_GPU_REG_RB_COLOR_MASK, UINT32_C(0xF));
+    gpu.SetRegister(XE_GPU_REG_RB_DEPTHCONTROL, UINT32_C(0));
+  }
+}
+void ClearEdramTarget(Gpu& gpu, const EdramTarget& target, uint32_t value, uint32_t width = 0,
+                      uint32_t height = 0) {
+  Gpu::ResolveOptions options;
+  options.clear_only = true;
+  options.clear_color = !target.is_depth;
+  options.clear_depth = target.is_depth;
+  options.clear_color_value = options.clear_color_value_low = options.clear_depth_value = value;
+  gpu.Resolve(0, 0, 0, width ? width : target.width, height ? height : target.height,
+              ColorFormat::k_8_8_8_8, options);
+}
+Output ResolveEdramTarget(Gpu& gpu, const EdramTarget& target, uint32_t width, uint32_t height) {
+  uint32_t size = rex::align(width, UINT32_C(32)) * rex::align(height, UINT32_C(32)) * 4;
+  uint32_t address = gpu.Allocate(size);
+  Gpu::ResolveOptions options;
+  options.source = target.is_depth ? 4 : 0;
+  // Formats other than 8_8_8_8 are resolved as they are.
+  ColorFormat format = ColorFormat::k_8_8_8_8;
+  if (!target.is_depth) {
+    if (target.format == uint32_t(ColorRenderTargetFormat::k_2_10_10_10)) {
+      format = ColorFormat::k_2_10_10_10;
+    } else if (target.format == uint32_t(ColorRenderTargetFormat::k_32_FLOAT)) {
+      format = ColorFormat::k_32_FLOAT;
+    }
+  }
+  gpu.Resolve(address, rex::align(width, UINT32_C(32)), rex::align(height, UINT32_C(32)), width,
+              height, format, options);
+  return {address, size};
+}
+uint32_t ReadPixel(Gpu& gpu, const Output& output, uint32_t pitch, uint32_t x, uint32_t y) {
+  return gpu.Read32(output.address + GetTiledOffset(x, y, pitch, 2));
+}
+
+// With wrapping, one of the targets continues in the beginning of the EDRAM.
+Outputs SceneEdramRandom(Gpu& gpu, uint32_t seed, bool is_wrapping = false) {
+  const EdramTarget kTargets[] = {
+      {0, 1280, 720, MsaaSamples::k1X, false, kColor8888},
+      {0, 640, 512, MsaaSamples::k4X, false, kColor8888},
+      {1024, 640, 512, MsaaSamples::k4X, true, kD24S8},
+      {720, 1280, 720, MsaaSamples::k1X, true, kD24S8},
+      {0, 1280, 512, MsaaSamples::k2X, false, kColor8888},
+      {1024, 1280, 256, MsaaSamples::k2X, true, kD24S8},
+      {0, 560, 1024, MsaaSamples::k1X, true, kD24S8},
+      {0, 560, 1024, MsaaSamples::k1X, false, uint32_t(ColorRenderTargetFormat::k_2_10_10_10)},
+      {1900, 640, is_wrapping ? 400u : 288u, MsaaSamples::k1X, false, kColor8888},
+      {300, 1040, 640, MsaaSamples::k1X, true, uint32_t(DepthRenderTargetFormat::kD24FS8)},
+      {1024, 640, 640, MsaaSamples::k1X, false, uint32_t(ColorRenderTargetFormat::k_32_FLOAT)},
+  };
+  // Everything here may get reinterpreted as 24-bit depth. Some software devices store it with
+  // the precision of 32-bit floating-point numbers, and each copy may change odd values above
+  // 0x400000 by one (see SceneEdramDepthPrecision), so avoiding copies makes a difference.
+  // Using only smaller values, so the results have to be identical.
+  uint64_t state = (seed + uint32_t(REXCVAR_GET(test_random_seed))) * UINT64_C(0x9E3779B97F4A7C15) + 1;
+  auto random = [&state](uint32_t count) {
+    state = state * UINT64_C(6364136223846793005) + 1442695040888963407;
+    return uint32_t(state >> 33) % count;
+  };
+  gpu.ResetState();
+  gpu.SetShader(xenos::ShaderType::kVertex, PassthroughVertexShader());
+  gpu.SetShader(xenos::ShaderType::kPixel, InterpolatorPixelShader());
+  // Everything has to have defined contents.
+  EdramTarget whole = {0, 1280, 2048, MsaaSamples::k1X, false, kColor8888};
+  SetEdramTarget(gpu, whole);
+  ClearEdramTarget(gpu, whole, 0x30302010);
+  Outputs outputs;
+  for (int32_t i = 0; i < REXCVAR_GET(test_random_steps); ++i) {
+    const EdramTarget& target = kTargets[random(uint32_t(std::size(kTargets)))];
+    SetEdramTarget(gpu, target);
+    // Not in the middle of 8x8 blocks, to have less to compare.
+    float left = -1.0f, top = 1.0f, right = 1.0f, bottom = -1.0f;
+    if (random(2)) {
+      left += float(random(16)) / 16.0f;
+      top -= float(random(16)) / 16.0f;
+      right -= float(random(12)) / 16.0f;
+      bottom += float(random(12)) / 16.0f;
+    }
+    if (!random(4)) {
+      // Never on the edges of tiles: with multisampling, some software rasterizers (seen in
+      // LLVMpipe) also draw to a sample of the pixels right outside.
+      auto edge = [&](uint32_t range) { return (random(range) & ~UINT32_C(7)) + 4; };
+      gpu.SetScissor(edge(target.width / 2), edge(target.height / 2),
+                     target.width - edge(target.width / 4),
+                     target.height - edge(target.height / 4));
+    }
+    uint32_t operation = random(8);
+    if (REXCVAR_GET(test_random_steps) != 60) {
+      std::printf("  %d: %s, base %u, %ux%u, %ux, %s format %u\n", i + 1,
+                  operation == 0   ? "clear"
+                  : operation == 1 ? "resolve"
+                                   : "draw",
+                  target.base, target.width, target.height, 1 << uint32_t(target.msaa),
+                  target.is_depth ? "depth" : "color", target.format);
+    }
+    const float alpha_scale =
+        target.format == uint32_t(ColorRenderTargetFormat::k_2_10_10_10) ? 0.0f : 1.0f;
+    if (operation == 0) {
+      uint32_t value = random(2) ? random(4) * 0x01010101 : (random(0x4000) << 16) | random(0x100);
+      bool is_partial = !random(3);
+      ClearEdramTarget(gpu, target, value, is_partial ? target.width / 2 + 24 : 0,
+                       is_partial ? target.height / 2 + 8 : 0);
+    } else if (operation == 1) {
+      outputs.push_back(ResolveEdramTarget(gpu, target, std::min(target.width, UINT32_C(640)),
+                                           std::min(target.height, UINT32_C(512))));
+    } else {
+      std::array<float, 4> color = {float(random(256)) / 255.0f, float(random(256)) / 255.0f,
+                                    float(random(256)) / 255.0f, float(random(64)) / 255.0f * alpha_scale};
+      float depth = target.format == kD24S8 ? xenos::UNorm24To32(random(64) * UINT32_C(0x10101))
+                                            : float(random(256)) / 1048576.0f;
+      if (target.is_depth) {
+        reg::RB_DEPTHCONTROL control = {};
+        control.z_enable = random(4) != 0;
+        control.z_write_enable = random(4) != 0;
+        static const xenos::CompareFunction kFunctions[] = {
+            xenos::CompareFunction::kAlways, xenos::CompareFunction::kLess,
+            xenos::CompareFunction::kGreaterEqual};
+        control.zfunc = kFunctions[random(3)];
+        control.stencil_enable = random(2);
+        control.stencilfunc =
+            random(2) ? xenos::CompareFunction::kAlways : xenos::CompareFunction::kNotEqual;
+        control.stencilzpass = xenos::StencilOp(random(8));
+        control.stencilzfail = random(2) ? xenos::StencilOp(random(8)) : control.stencilzpass;
+        control.stencilfail = random(2) ? xenos::StencilOp::kKeep : xenos::StencilOp(random(8));
+        gpu.SetRegister(control);
+        uint32_t write_mask = random(2) ? 0xFF : 1 << random(8);
+        gpu.SetRegister(XE_GPU_REG_RB_STENCILREFMASK,
+                        (write_mask << 16) | 0xFF00 | (random(2) ? random(4) : random(256)));
+      } else {
+        gpu.SetRegister(XE_GPU_REG_RB_COLOR_MASK, random(3) ? UINT32_C(0xF) : 1 + random(15));
+        // The contents may be NaN in the float formats, not blending them.
+        bool is_blended = target.format == kColor8888 && !random(3);
+        gpu.SetRegister(kBlendControlRegisters[0],
+                        is_blended ? UINT32_C(0x07060706) : UINT32_C(0x00010001));
+        reg::RB_COLORCONTROL color_control = {};
+        color_control.alpha_test_enable = !random(4);
+        color_control.alpha_func = xenos::CompareFunction::kGreater;
+        gpu.SetRegister(color_control);
+        gpu.SetRegister(XE_GPU_REG_RB_ALPHA_REF, 0.125f);
+      }
+      if (random(2)) {
+        DrawVertices(gpu, PrimitiveType::kRectangleList,
+                     SolidRectangle(left, top, right, bottom, depth, color));
+      } else {
+        auto vertex = [&](float x, float y) {
+          return Vertex{{x, y, depth, 1.0f}, {color[0], color[1], color[2], color[3]}};
+        };
+        // Sometimes only a triangle, which doesn't cover everything.
+        std::vector<Vertex> vertices = {vertex(left, top), vertex(right, top),
+                                        vertex(left, bottom)};
+        if (random(3)) {
+          vertices.push_back(vertex(right, bottom));
+        }
+        DrawVertices(gpu, PrimitiveType::kTriangleStrip, vertices);
+      }
+    }
+  }
+  // Everything in the end.
+  SetEdramTarget(gpu, whole);
+  outputs.push_back(ResolveEdramTarget(gpu, whole, 1280, 2048));
+  gpu.Submit();
+  return outputs;
+}
+
+// Depth values going from color to depth and back, without anything drawn over them. Exact on
+// devices with real 24-bit depth buffers.
+Outputs SceneEdramDepthPrecision(Gpu& gpu) {
+  const EdramTarget color = {0, 1280, 512, MsaaSamples::k1X, false, kColor8888};
+  const EdramTarget depth = {0, 1280, 512, MsaaSamples::k1X, true, kD24S8};
+  gpu.ResetState();
+  gpu.SetShader(xenos::ShaderType::kVertex, PassthroughVertexShader());
+  gpu.SetShader(xenos::ShaderType::kPixel, InterpolatorPixelShader());
+  // 8x8 blocks with different values.
+  constexpr uint32_t kColumns = 160, kRows = 64;
+  uint32_t texture = gpu.Allocate(kColumns * 8 * kRows * 8 * 4);
+  auto get_value = [](uint32_t x, uint32_t y) {
+    uint32_t index = (y >> 3) * kColumns + (x >> 3);
+    // Both odd and even, the rounding depends on that.
+    return ((index * 1637 + ((index >> 1) & 7)) << 8) | (index & 0xFF);
+  };
+  for (uint32_t y = 0; y < kRows * 8; ++y) {
+    for (uint32_t x = 0; x < kColumns * 8; ++x) {
+      gpu.Write32(texture + (y * kColumns * 8 + x) * 4, get_value(x, y));
+    }
+  }
+  SetEdramTarget(gpu, color);
+  gpu.SetTextureFetch(1, Gpu::MakeTextureFetch(texture, kColumns * 8, kRows * 8,
+                                               TextureFormat::k_8_8_8_8, false, Endian::k8in32));
+  gpu.SetShader(xenos::ShaderType::kPixel, TexturePixelShader(1));
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               Rectangle(-1.0f, 1.0f, 1.0f, -1.0f, 0.5f, {0.0f, 0.0f, 0.0f, 0.0f},
+                         {1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}));
+  gpu.SetShader(xenos::ShaderType::kPixel, InterpolatorPixelShader());
+  Outputs outputs = {ResolveEdramTarget(gpu, color, 1280, 512)};
+  for (uint32_t i = 0; i < 2; ++i) {
+    SetEdramTarget(gpu, depth);
+    // Needs the contents, but changes nothing.
+    gpu.SetDepthControl(true, false, xenos::CompareFunction::kNever);
+    DrawVertices(gpu, PrimitiveType::kRectangleList,
+                 SolidRectangle(-1.0f, 1.0f, 1.0f, -1.0f, 0.5f, kRed));
+    outputs.push_back(ResolveEdramTarget(gpu, depth, 1280, 512));
+    SetEdramTarget(gpu, color);
+    gpu.SetRegister(kBlendControlRegisters[0], UINT32_C(0x01000100));
+    DrawVertices(gpu, PrimitiveType::kRectangleList,
+                 SolidRectangle(-1.0f, 1.0f, 1.0f, -1.0f, 0.5f, kRed));
+    gpu.SetRegister(kBlendControlRegisters[0], UINT32_C(0x00010001));
+  }
+  gpu.Submit();
+  uint32_t changed_count = 0, first_changed = 0, largest_change = 0;
+  for (uint32_t y = 0; y < kRows * 8; y += 8) {
+    for (uint32_t x = 0; x < kColumns * 8; x += 8) {
+      uint32_t before = ReadPixel(gpu, outputs[0], 1280, x, y) >> 8;
+      // The halves of 80-sample tiles are swapped in depth buffers.
+      uint32_t depth_x = x % 80 < 40 ? x + 40 : x - 40;
+      uint32_t after = ReadPixel(gpu, outputs[1], 1280, depth_x, y) >> 8;
+      if (before != after) {
+        first_changed = changed_count++ ? std::min(first_changed, before) : before;
+        largest_change = std::max(largest_change, uint32_t(std::abs(int32_t(after - before))));
+      }
+    }
+  }
+  std::printf("  %u of %u depth values changed by the device, from %06X, by at most %u\n",
+              changed_count, kColumns * kRows, first_changed, largest_change);
+  CHECK_SCENE(largest_change <= 1, "%u", largest_change);
+  return outputs;
+}
+
+// Screen-space draw without clipping, like those of the Direct3D 9 runtime and
+// post-processing, with the vertices in pixels.
+void DrawUnclipped(Gpu& gpu, uint32_t width, uint32_t height, const std::array<float, 4>& color) {
+  reg::PA_CL_VTE_CNTL vte = {};
+  vte.vtx_xy_fmt = vte.vtx_z_fmt = vte.vtx_w0_fmt = 1;
+  gpu.SetRegister(vte);
+  reg::PA_CL_CLIP_CNTL clip = {};
+  clip.clip_disable = 1;
+  clip.dx_clip_space_def = 1;
+  gpu.SetRegister(clip);
+  gpu.SetRegister(XE_GPU_REG_PA_SC_WINDOW_SCISSOR_BR, (UINT32_C(8192) << 16) | 8192);
+  gpu.SetRegister(XE_GPU_REG_PA_SC_SCREEN_SCISSOR_BR, (UINT32_C(8192) << 16) | 8192);
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               SolidRectangle(0.0f, 0.0f, float(width), float(height), 0.0f, color));
+  vte.vport_x_scale_ena = vte.vport_x_offset_ena = vte.vport_y_scale_ena =
+      vte.vport_y_offset_ena = vte.vport_z_scale_ena = vte.vport_z_offset_ena = 1;
+  vte.vtx_xy_fmt = vte.vtx_z_fmt = 0;
+  gpu.SetRegister(vte);
+  clip.clip_disable = 0;
+  gpu.SetRegister(clip);
+}
+
+// A frame with the depth being used again after each of many post-processing passes, none of
+// which touch it, but which may do in the opinion of the emulation.
+Outputs SceneEdramFrame(Gpu& gpu) {
+  const EdramTarget color = {0, 640, 512, MsaaSamples::k4X, false, kColor8888};
+  const EdramTarget depth = {1024, 640, 512, MsaaSamples::k4X, true, kD24S8};
+  const EdramTarget pass = {0, 1280, 720, MsaaSamples::k1X, false, kColor8888};
+  gpu.ResetState();
+  gpu.SetShader(xenos::ShaderType::kVertex, PassthroughVertexShader());
+  gpu.SetShader(xenos::ShaderType::kPixel, InterpolatorPixelShader());
+  SetEdramTarget(gpu, color);
+  ClearEdramTarget(gpu, color, 0x80000000);
+  SetEdramTarget(gpu, depth);
+  ClearEdramTarget(gpu, depth, 0xFFFFFF00);
+  // Depth and one bit of the stencil in the left half.
+  reg::RB_DEPTHCONTROL control = {};
+  control.z_enable = control.z_write_enable = control.stencil_enable = 1;
+  control.zfunc = xenos::CompareFunction::kLess;
+  control.stencilfunc = xenos::CompareFunction::kAlways;
+  control.stencilzpass = xenos::StencilOp::kReplace;
+  gpu.SetRegister(control);
+  gpu.SetRegister(XE_GPU_REG_RB_STENCILREFMASK, UINT32_C(0x00FFFF10));
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               SolidRectangle(-1.0f, 1.0f, 0.0f, -1.0f, 0.5f, kRed));
+  Outputs outputs;
+  for (uint32_t i = 0; i < 6; ++i) {
+    SetEdramTarget(gpu, pass);
+    DrawUnclipped(gpu, 320, 180 + 16 * i, {float(i) / 8.0f, 0.5f, 0.25f, 1.0f});
+    if (i == 2) {
+      // Covering a part of what was drawn, with the previous contents visible.
+      gpu.SetRegister(kBlendControlRegisters[0], UINT32_C(0x07060706));
+      DrawUnclipped(gpu, 160, 100, {1.0f, 1.0f, 1.0f, 0.5f});
+      gpu.SetRegister(kBlendControlRegisters[0], UINT32_C(0x00010001));
+    }
+    outputs.push_back(ResolveEdramTarget(gpu, pass, 320, 256));
+    // Draw where the stencil is set, without changing the depth.
+    SetEdramTarget(gpu, color);
+    gpu.SetDepthTarget(depth.base, DepthRenderTargetFormat::kD24S8);
+    control.z_write_enable = 0;
+    control.stencilfunc = xenos::CompareFunction::kEqual;
+    control.stencilzpass = xenos::StencilOp::kKeep;
+    gpu.SetRegister(control);
+    DrawVertices(gpu, PrimitiveType::kRectangleList,
+                 SolidRectangle(-1.0f, 1.0f, 1.0f, -1.0f, 0.25f, i & 1 ? kGreen : kBlue));
+  }
+  SetEdramTarget(gpu, depth);
+  outputs.push_back(ResolveEdramTarget(gpu, depth, 640, 512));
+  SetEdramTarget(gpu, color);
+  outputs.push_back(ResolveEdramTarget(gpu, color, 640, 512));
+  gpu.Submit();
+  const Output& final_depth = outputs[outputs.size() - 2];
+  const Output& final_color = outputs.back();
+  CHECK_SCENE(ReadPixel(gpu, final_depth, 640, 100, 500) == 0x7FFFFF10 ||
+                  ReadPixel(gpu, final_depth, 640, 100, 500) == 0x80000010,
+              "%08X", ReadPixel(gpu, final_depth, 640, 100, 500));
+  CHECK_SCENE(ReadPixel(gpu, final_depth, 640, 500, 500) == 0xFFFFFF00, "%08X",
+              ReadPixel(gpu, final_depth, 640, 500, 500));
+  CHECK_SCENE(ReadPixel(gpu, final_color, 640, 100, 500) == kGreen8, "%08X",
+              ReadPixel(gpu, final_color, 640, 100, 500));
+  CHECK_SCENE(ReadPixel(gpu, outputs[0], 320, 300, 170) == 0xFF408000 ||
+                  (ReadPixel(gpu, outputs[0], 320, 300, 170) >> 24) == 0xFF,
+              "%08X", ReadPixel(gpu, outputs[0], 320, 300, 170));
+  return outputs;
+}
+
+// Values known because of clears going through other formats, and stencil bits changed one by
+// one, in both aspects independently.
+Outputs SceneEdramAspects(Gpu& gpu, MsaaSamples msaa) {
+  const EdramTarget depth = {1024, 640, 256, msaa, true, kD24S8};
+  const EdramTarget color = {1024, 640, 256, msaa, false, kColor8888};
+  gpu.ResetState();
+  gpu.SetShader(xenos::ShaderType::kVertex, PassthroughVertexShader());
+  gpu.SetShader(xenos::ShaderType::kPixel, InterpolatorPixelShader());
+  // Cleared as color, used as depth.
+  SetEdramTarget(gpu, color);
+  ClearEdramTarget(gpu, color, 0x80000042);
+  SetEdramTarget(gpu, depth);
+  reg::RB_DEPTHCONTROL control = {};
+  control.stencil_enable = 1;
+  control.stencilfunc = xenos::CompareFunction::kAlways;
+  control.stencilzpass = xenos::StencilOp::kInvert;
+  gpu.SetRegister(control);
+  gpu.SetRegister(XE_GPU_REG_RB_STENCILREFMASK, UINT32_C(0x0008FF00));
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               SolidRectangle(-1.0f, 1.0f, 0.0f, -1.0f, 0.5f, kRed));
+  // To color, only the red channel, which is the stencil, of a part of it is overwritten.
+  SetEdramTarget(gpu, color);
+  gpu.SetRegister(XE_GPU_REG_RB_COLOR_MASK, UINT32_C(0b0001));
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               SolidRectangle(-1.0f, 1.0f, 1.0f, 0.0f, 0.5f, {0x21 / 255.0f, 1.0f, 1.0f, 1.0f}));
+  // Back to depth, and only the depth is replaced.
+  SetEdramTarget(gpu, depth);
+  gpu.SetDepthControl(true, true, xenos::CompareFunction::kAlways);
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               SolidRectangle(-1.0f, 1.0f, 1.0f, -1.0f, 0.25f, kRed));
+  Output first = ResolveEdramTarget(gpu, depth, 640, 256);
+  // Now only the stencil is replaced, with the depth going through color.
+  SetEdramTarget(gpu, color);
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               SolidRectangle(-1.0f, 1.0f, -0.75f, 0.5f, 0.5f, kBlue));
+  SetEdramTarget(gpu, depth);
+  control.stencilzpass = xenos::StencilOp::kReplace;
+  gpu.SetRegister(control);
+  gpu.SetRegister(XE_GPU_REG_RB_STENCILREFMASK, UINT32_C(0x00FFFF77));
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               SolidRectangle(-1.0f, 1.0f, 1.0f, -1.0f, 0.5f, kRed));
+  Output second = ResolveEdramTarget(gpu, depth, 640, 256);
+  gpu.Submit();
+  CHECK_SCENE((ReadPixel(gpu, first, 640, 10, 10) & 0xFF) == 0x21, "%08X",
+              ReadPixel(gpu, first, 640, 10, 10));
+  CHECK_SCENE((ReadPixel(gpu, first, 640, 10, 250) & 0xFF) == 0x4A, "%08X",
+              ReadPixel(gpu, first, 640, 10, 250));
+  CHECK_SCENE((ReadPixel(gpu, first, 640, 630, 250) & 0xFF) == 0x42, "%08X",
+              ReadPixel(gpu, first, 640, 630, 250));
+  for (uint32_t x : {10, 600}) {
+    uint32_t value = ReadPixel(gpu, second, 640, x, 250);
+    CHECK_SCENE((value & 0xFF) == 0x77 && ((value >> 8) == 0x400000 || (value >> 8) == 0x3FFFFF),
+                "%08X", value);
+  }
+  return {first, second};
+}
+
+
 #if REX_PLATFORM_WIN32
 // Measures the CPU time of the GPU commands thread, and optionally samples its
 // instruction pointer, printing the module and the offset, to be resolved with symbols.
@@ -1628,6 +2047,18 @@ int TransferBenchmark(Gpu& gpu, uint32_t frame_count) {
   return g_failure_count ? 1 : 0;
 }
 
+// For comparing the optimizations on a GPU without the game.
+int FrameBenchmark(Gpu& gpu, uint32_t frame_count) {
+  g_scene = "frame_benchmark";
+  for (uint32_t i = 0; i < frame_count; ++i) {
+    SceneEdramFrame(gpu);
+    SceneSwap(gpu);
+    gpu.FreeSceneAllocations();
+  }
+  std::printf("%d differences\n", g_failure_count);
+  return g_failure_count ? 1 : 0;
+}
+
 struct Scene {
   const char* name;
   std::function<Outputs(Gpu&)> function;
@@ -1636,6 +2067,9 @@ struct Scene {
   // that can be different by more, such as because of different line rasterization.
   uint32_t tolerance;
   double max_different_fraction;
+  // Where the render target cache of Direct3D 12 is known to read zeros instead of the part of
+  // a render target after the end of the EDRAM. Compared only within the same backend.
+  bool is_backend_dependent = false;
 };
 
 const Scene kScenes[] = {
@@ -1761,6 +2195,42 @@ const Scene kScenes[] = {
     {"memexport_pixel", ScenePixelMemExport, 0, 0.0},
     {"memexport_to_vertices", SceneMemExportToVertices, 0, 0.0},
     {"many_draws", SceneManyDraws, 1, 0.0},
+    {"edram_frame", SceneEdramFrame, 0, 0.0},
+    {"edram_aspects_1x", [](Gpu& g) { return SceneEdramAspects(g, MsaaSamples::k1X); }, 0, 0.0},
+    {"edram_aspects_4x", [](Gpu& g) { return SceneEdramAspects(g, MsaaSamples::k4X); }, 0, 0.0},
+    {"edram_depth_precision", SceneEdramDepthPrecision, 1, 0.0},
+    {"edram_random_1", [](Gpu& g) { return SceneEdramRandom(g, 1); }, 0, 0.0},
+    {"edram_random_2", [](Gpu& g) { return SceneEdramRandom(g, 2); }, 0, 0.0},
+    {"edram_random_3", [](Gpu& g) { return SceneEdramRandom(g, 3); }, 0, 0.0},
+    {"edram_random_4", [](Gpu& g) { return SceneEdramRandom(g, 4); }, 0, 0.0},
+    {"edram_random_5", [](Gpu& g) { return SceneEdramRandom(g, 5); }, 0, 0.0},
+    {"edram_random_6", [](Gpu& g) { return SceneEdramRandom(g, 6); }, 0, 0.0},
+    {"edram_random_7", [](Gpu& g) { return SceneEdramRandom(g, 7); }, 0, 0.0},
+    {"edram_random_8", [](Gpu& g) { return SceneEdramRandom(g, 8); }, 0, 0.0},
+    {"edram_random_9", [](Gpu& g) { return SceneEdramRandom(g, 9); }, 0, 0.0},
+    {"edram_random_10", [](Gpu& g) { return SceneEdramRandom(g, 10); }, 0, 0.0},
+    {"edram_random_11", [](Gpu& g) { return SceneEdramRandom(g, 11); }, 0, 0.0},
+    {"edram_random_12", [](Gpu& g) { return SceneEdramRandom(g, 12); }, 0, 0.0},
+    {"edram_random_13", [](Gpu& g) { return SceneEdramRandom(g, 13); }, 0, 0.0},
+    {"edram_random_14", [](Gpu& g) { return SceneEdramRandom(g, 14); }, 0, 0.0},
+    {"edram_random_15", [](Gpu& g) { return SceneEdramRandom(g, 15); }, 0, 0.0},
+    {"edram_random_16", [](Gpu& g) { return SceneEdramRandom(g, 16); }, 0, 0.0},
+    {"edram_random_17", [](Gpu& g) { return SceneEdramRandom(g, 17); }, 0, 0.0},
+    {"edram_random_18", [](Gpu& g) { return SceneEdramRandom(g, 18); }, 0, 0.0},
+    {"edram_random_19", [](Gpu& g) { return SceneEdramRandom(g, 19); }, 0, 0.0},
+    {"edram_random_20", [](Gpu& g) { return SceneEdramRandom(g, 20); }, 0, 0.0},
+    {"edram_random_21", [](Gpu& g) { return SceneEdramRandom(g, 21); }, 0, 0.0},
+    {"edram_random_22", [](Gpu& g) { return SceneEdramRandom(g, 22); }, 0, 0.0},
+    {"edram_random_23", [](Gpu& g) { return SceneEdramRandom(g, 23); }, 0, 0.0},
+    {"edram_random_24", [](Gpu& g) { return SceneEdramRandom(g, 24); }, 0, 0.0},
+    {"edram_wrapping_1", [](Gpu& g) { return SceneEdramRandom(g, 101, true); }, 0, 0.0, true},
+    {"edram_wrapping_2", [](Gpu& g) { return SceneEdramRandom(g, 102, true); }, 0, 0.0, true},
+    {"edram_wrapping_3", [](Gpu& g) { return SceneEdramRandom(g, 103, true); }, 0, 0.0, true},
+    {"edram_wrapping_4", [](Gpu& g) { return SceneEdramRandom(g, 104, true); }, 0, 0.0, true},
+    {"edram_wrapping_5", [](Gpu& g) { return SceneEdramRandom(g, 105, true); }, 0, 0.0, true},
+    {"edram_wrapping_6", [](Gpu& g) { return SceneEdramRandom(g, 106, true); }, 0, 0.0, true},
+    {"edram_wrapping_7", [](Gpu& g) { return SceneEdramRandom(g, 107, true); }, 0, 0.0, true},
+    {"edram_wrapping_8", [](Gpu& g) { return SceneEdramRandom(g, 108, true); }, 0, 0.0, true},
     {"swap", SceneSwap, 1, 0.0},
 };
 
@@ -1780,6 +2250,10 @@ int Compare(const std::string& directories) {
   std::filesystem::path second = directories.substr(comma + 1);
   int failure_count = 0;
   for (const Scene& scene : kScenes) {
+    if ((scene.is_backend_dependent && REXCVAR_GET(test_compare_backends)) ||
+        std::string(scene.name).find(REXCVAR_GET(test_filter)) == std::string::npos) {
+      continue;
+    }
     for (uint32_t i = 0;; ++i) {
       std::string name = std::string(scene.name) + "_" + std::to_string(i) + ".bin";
       bool first_exists = std::filesystem::exists(first / name);
@@ -2146,6 +2620,11 @@ int Main(int argc, char** argv) {
     gpu.Shutdown();
     return result;
   }
+  if (REXCVAR_GET(test_frame_benchmark)) {
+    int result = FrameBenchmark(gpu, uint32_t(REXCVAR_GET(test_frame_benchmark)));
+    gpu.Shutdown();
+    return result;
+  }
   if (REXCVAR_GET(test_draw_benchmark)) {
     int result = DrawBenchmark(gpu, uint32_t(REXCVAR_GET(test_draw_benchmark)));
     gpu.Shutdown();
@@ -2174,6 +2653,7 @@ int Main(int argc, char** argv) {
                    outputs[i].size);
       }
     }
+    gpu.FreeSceneAllocations();
   }
   std::printf("%s: %d of %d scenes passed\n", backend.c_str(), scene_count - failed_scene_count,
               scene_count);

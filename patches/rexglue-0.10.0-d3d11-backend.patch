@@ -316,6 +316,45 @@ index a5eaa8fe..02c28259 100644
    }
    void OpLdUAVTyped(const Dest& dest, const Src& address, uint32_t address_components,
                      const Src& uav) {
+diff --git a/include/rex/graphics/pipeline/render_target/cache.h b/include/rex/graphics/pipeline/render_target/cache.h
+index 3bbd52e7..6e2452ce 100644
+--- a/include/rex/graphics/pipeline/render_target/cache.h
++++ b/include/rex/graphics/pipeline/render_target/cache.h
+@@ -487,6 +487,26 @@ class RenderTargetCache {
+   // false).
+   virtual bool IsHostDepthEncodingDifferent(xenos::DepthRenderTargetFormat format) const = 0;
+ 
++  // For implementations tracking the contents of the EDRAM themselves. The count changes
++  // whenever the owner of anything does.
++  uint64_t ownership_change_count() const { return ownership_change_count_; }
++  // Calls function(start_tiles, end_tiles, RenderTarget*) for the tiles owned by anything.
++  template <typename F>
++  void ForEachOwnedRange(F&& function) const {
++    for (const auto& range_pair : ownership_ranges_) {
++      if (range_pair.second.render_target.IsEmpty()) {
++        continue;
++      }
++      auto it = render_targets_.find(range_pair.second.render_target);
++      if (it != render_targets_.end() && it->second) {
++        function(range_pair.first, range_pair.second.end_tiles, it->second);
++      }
++    }
++  }
++  // Destroys the render targets not owning anything, and not used by the last update, for
++  // which the predicate returns true. Returns the number of them.
++  size_t DestroyUnusedRenderTargets(const std::function<bool(RenderTarget*)>& predicate);
++
+   void ResetAccumulatedRenderTargets() { are_accumulated_render_targets_valid_ = false; }
+   RenderTarget* const* last_update_accumulated_render_targets() const {
+     assert_true(GetPath() == Path::kHostRenderTargets);
+@@ -660,6 +680,7 @@ class RenderTargetCache {
+   // since standard containers use dynamic allocation for elements, though
+   // changes to this throughout a frame are pretty rare.
+   std::map<uint32_t, OwnershipRange> ownership_ranges_;
++  uint64_t ownership_change_count_ = 0;
+ 
+   // Render targets actually used by the draw call with the last successful
+   // update. 0 is depth, color starting from 1, nullptr if not bound.
 diff --git a/include/rex/graphics/pipeline/shader/dxbc_translator.h b/include/rex/graphics/pipeline/shader/dxbc_translator.h
 index 3b0fd618..9ba1dd79 100644
 --- a/include/rex/graphics/pipeline/shader/dxbc_translator.h
@@ -444,6 +483,21 @@ index d26cd4fb..a8dab75b 100644
  
    Texture* texture_used_first_ = nullptr;
    Texture* texture_used_last_ = nullptr;
+diff --git a/include/rex/graphics/shared_memory.h b/include/rex/graphics/shared_memory.h
+index 4d85a2b5..57a48cdc 100644
+--- a/include/rex/graphics/shared_memory.h
++++ b/include/rex/graphics/shared_memory.h
+@@ -126,6 +126,10 @@ class SharedMemory {
+   virtual bool AllocateSparseHostGpuMemoryRange(uint32_t offset_allocations,
+                                                 uint32_t length_allocations);
+ 
++  // Whether the buffer has something in the range that was written by the GPU, and may be
++  // different than what the CPU sees.
++  bool IsRangeGpuWritten(uint32_t start, uint32_t length);
++
+   // Mark the memory range as updated and protect it.
+   void MakeRangeValid(uint32_t start, uint32_t length, bool written_by_gpu);
+ 
 diff --git a/include/rex/ui/flags.h b/include/rex/ui/flags.h
 index fa2ef605..6bcbe1e3 100644
 --- a/include/rex/ui/flags.h
@@ -505,7 +559,7 @@ index 1ddafd08..d12aae3a 100644
      target_compile_definitions(rexcore PUBLIC REX_HAS_VULKAN=1)
  endif()
 diff --git a/src/graphics/CMakeLists.txt b/src/graphics/CMakeLists.txt
-index 0d8f8af0..adfce6b9 100644
+index 0d8f8af0..a7c8169e 100644
 --- a/src/graphics/CMakeLists.txt
 +++ b/src/graphics/CMakeLists.txt
 @@ -9,6 +9,7 @@ set(REXGPU_XENOS_SOURCES
@@ -544,7 +598,7 @@ index 0d8f8af0..adfce6b9 100644
      # D3D12 GPU backend
      set(REXGPU_XENOS_D3D12_SOURCES
          d3d12/graphics_system.cpp
-@@ -85,15 +88,35 @@ if(REXGLUE_USE_D3D12)
+@@ -85,15 +88,42 @@ if(REXGLUE_USE_D3D12)
      )
  endif()
  
@@ -558,6 +612,8 @@ index 0d8f8af0..adfce6b9 100644
 +        d3d11/graphics_system.cpp
 +        d3d11/pipeline_cache.cpp
 +        d3d11/primitive_processor.cpp
++        d3d11/draw_coverage.cpp
++        d3d11/edram_tracker.cpp
 +        d3d11/render_target_cache.cpp
 +        d3d11/render_target_cache_shaders.cpp
 +        d3d11/scaled_resolve_memory.cpp
@@ -565,6 +621,11 @@ index 0d8f8af0..adfce6b9 100644
 +        d3d11/shared_memory.cpp
 +        d3d11/texture_cache.cpp
 +    )
++    # For recognizing the build in the statistics.
++    if(DEFINED ENV{GITHUB_SHA})
++        set_source_files_properties(d3d11/command_processor.cpp PROPERTIES
++            COMPILE_DEFINITIONS "REX_GPU_BUILD=\"$ENV{GITHUB_SHA}\"")
++    endif()
 +endif()
 +
  if(REXGLUE_USE_VULKAN)
@@ -582,7 +643,7 @@ index 0d8f8af0..adfce6b9 100644
  endif()
  
  add_library(rexgpu-xenos SHARED ${REXGPU_XENOS_SOURCES})
-@@ -158,3 +181,8 @@ if(REXGLUE_USE_D3D12)
+@@ -158,3 +188,8 @@ if(REXGLUE_USE_D3D12)
          dxguid
      )
  endif()
@@ -748,6 +809,53 @@ index 05729929..2b4b8bea 100644
        WaitForSingleObject(fence_completion_event_, INFINITE);
        submission_completed_ = submission_fence_->GetCompletedValue();
      }
+diff --git a/src/graphics/pipeline/render_target/cache.cpp b/src/graphics/pipeline/render_target/cache.cpp
+index 953c5fd4..41faa869 100644
+--- a/src/graphics/pipeline/render_target/cache.cpp
++++ b/src/graphics/pipeline/render_target/cache.cpp
+@@ -393,6 +393,34 @@ void RenderTargetCache::ClearCache() {
+   }
+ }
+ 
++size_t RenderTargetCache::DestroyUnusedRenderTargets(
++    const std::function<bool(RenderTarget*)>& predicate) {
++  size_t destroyed_count = 0;
++  for (auto it = render_targets_.begin(); it != render_targets_.end();) {
++    RenderTarget* render_target = it->second;
++    bool is_used = !render_target;
++    for (size_t i = 0; i < rex::countof(last_update_accumulated_render_targets_) && !is_used; ++i) {
++      is_used = last_update_accumulated_render_targets_[i] == render_target ||
++                last_update_used_render_targets_[i] == render_target;
++    }
++    for (auto range_it = ownership_ranges_.begin(); range_it != ownership_ranges_.end() && !is_used;
++         ++range_it) {
++      const OwnershipRange& range = range_it->second;
++      is_used = range.render_target == it->first ||
++                range.host_depth_render_target_unorm24 == it->first ||
++                range.host_depth_render_target_float24 == it->first;
++    }
++    if (is_used || !predicate(render_target)) {
++      ++it;
++      continue;
++    }
++    delete render_target;
++    it = render_targets_.erase(it);
++    ++destroyed_count;
++  }
++  return destroyed_count;
++}
++
+ void RenderTargetCache::BeginFrame() {
+   ResetAccumulatedRenderTargets();
+ }
+@@ -1343,6 +1371,7 @@ void RenderTargetCache::ChangeOwnership(RenderTargetKey dest, uint32_t start_til
+         }
+       }
+       // Claim the current range.
++      ++ownership_change_count_;
+       it->second.render_target = dest;
+       if (host_depth_encoding_different) {
+         it->second.GetHostDepthRenderTarget(dest.GetDepthFormat()) = dest;
 diff --git a/src/graphics/pipeline/shader/dxbc_translator.cpp b/src/graphics/pipeline/shader/dxbc_translator.cpp
 index 2c31a0e8..43d2e673 100644
 --- a/src/graphics/pipeline/shader/dxbc_translator.cpp
@@ -1198,6 +1306,32 @@ index ec756d33..04277981 100644
  #if REX_HAS_VULKAN
    if (backend == "any" || backend == "vulkan") {
      return new rex::graphics::vulkan::VulkanGraphicsSystem();
+diff --git a/src/graphics/shared_memory.cpp b/src/graphics/shared_memory.cpp
+index ec0df7c8..1c1c0565 100644
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -280,6 +280,21 @@ bool SharedMemory::AllocateSparseHostGpuMemoryRange(uint32_t offset_allocations,
+   return false;
+ }
+ 
++bool SharedMemory::IsRangeGpuWritten(uint32_t start, uint32_t length) {
++  if (!length || start >= kBufferSize) {
++    return false;
++  }
++  uint32_t page_first = start >> page_size_log2_;
++  uint32_t page_last = (start + std::min(length, kBufferSize - start) - 1) >> page_size_log2_;
++  auto global_lock = global_critical_region_.Acquire();
++  for (uint32_t page = page_first; page <= page_last; ++page) {
++    if (system_page_flags_valid_and_gpu_written_[page >> 6] & (uint64_t(1) << (page & 63))) {
++      return true;
++    }
++  }
++  return false;
++}
++
+ void SharedMemory::MakeRangeValid(uint32_t start, uint32_t length, bool written_by_gpu) {
+   if (length == 0 || start >= kBufferSize) {
+     return;
 diff --git a/src/system/CMakeLists.txt b/src/system/CMakeLists.txt
 index 306d4ae6..61795fe9 100644
 --- a/src/system/CMakeLists.txt

@@ -1,0 +1,90 @@
+/**
+ * @file        graphics/d3d11/optimizations.h
+ * @brief       Switches of the optional optimizations of the Direct3D 11 backend.
+ *
+ * @license     BSD 3-Clause License
+ *              See LICENSE file in the project root for full license text.
+ */
+
+#pragma once
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+namespace rex::graphics::d3d11 {
+
+// None of these change what's drawn, only how much work it takes. See the description of each
+// in docs/D3D11_OPTIMIZATIONS.md of the title.
+#define REX_D3D11_OPTIMIZATIONS(X) \
+  X(clear)                         \
+  X(overwrite)                     \
+  X(lazy)                          \
+  X(stencil)                       \
+  X(known)                         \
+  X(batching)                      \
+  X(extent)                        \
+  X(resolve)                       \
+  X(shaders)                       \
+  X(memory)
+
+struct Optimizations {
+#define REX_X(name) bool name = false;
+  REX_D3D11_OPTIMIZATIONS(REX_X)
+#undef REX_X
+
+  // "none", "all", or names separated with commas. A name with a minus excludes what was
+  // included before, such as "all,-lazy". Unknown names are returned.
+  static Optimizations Parse(std::string_view text, std::string* unknown_out = nullptr) {
+    Optimizations optimizations;
+    while (!text.empty()) {
+      size_t length = std::min(text.find(','), text.size());
+      std::string_view name = text.substr(0, length);
+      text.remove_prefix(std::min(length + 1, text.size()));
+      while (!name.empty() && name.front() == ' ') {
+        name.remove_prefix(1);
+      }
+      while (!name.empty() && name.back() == ' ') {
+        name.remove_suffix(1);
+      }
+      bool enable = true;
+      if (!name.empty() && name.front() == '-') {
+        enable = false;
+        name.remove_prefix(1);
+      }
+      bool is_known = name.empty();
+      if (name == "none") {
+        optimizations = {};
+        is_known = true;
+      }
+#define REX_X(id)                      \
+  if (name == "all" || name == #id) {  \
+    optimizations.id = enable;         \
+    is_known = true;                   \
+  }
+      REX_D3D11_OPTIMIZATIONS(REX_X)
+#undef REX_X
+      if (!is_known && unknown_out) {
+        *unknown_out += unknown_out->empty() ? "" : ",";
+        *unknown_out += name;
+      }
+    }
+    return optimizations;
+  }
+
+  std::string ToString() const {
+    std::string text;
+#define REX_X(id)                    \
+  if (id) {                          \
+    text += text.empty() ? "" : ","; \
+    text += #id;                     \
+  }
+    REX_D3D11_OPTIMIZATIONS(REX_X)
+#undef REX_X
+    return text.empty() ? "none" : text;
+  }
+};
+
+}  // namespace rex::graphics::d3d11

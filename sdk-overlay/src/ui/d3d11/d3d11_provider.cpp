@@ -6,6 +6,7 @@
  ******************************************************************************
  */
 
+#include <algorithm>
 #include <string>
 
 #include <rex/cvar.h>
@@ -20,6 +21,10 @@ REXCVAR_DEFINE_BOOL(d3d11_debug, false, "UI/D3D11",
                     "feature; created without it if missing)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+REXCVAR_DEFINE_STRING(d3d11_adapter_name, "", "UI/D3D11",
+                      "Use the first adapter with this in its name, such as GTX 570, instead of "
+                      "d3d11_adapter. It's an error if there's none")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(d3d11_adapter, -1, "UI/D3D11",
                      "Index of the DXGI adapter to use (-1 for any physical, the "
                      "high-performance one first; -2 for WARP)")
@@ -202,6 +207,35 @@ bool D3D11Provider::Initialize() {
   // GPU first.
   const int32_t adapter_cvar = REXCVAR_GET(d3d11_adapter);
   IDXGIAdapter1* adapter = nullptr;
+  auto to_lower = [](std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; });
+    return text;
+  };
+  const std::string adapter_name_part = to_lower(REXCVAR_GET(d3d11_adapter_name));
+  if (!adapter_name_part.empty()) {
+    std::string adapter_names;
+    for (UINT i = 0; dxgi_factory_->EnumAdapters1(i, &adapter) == S_OK; ++i) {
+      DXGI_ADAPTER_DESC1 adapter_desc;
+      if (SUCCEEDED(adapter->GetDesc1(&adapter_desc))) {
+        std::string name = WideToUtf8(adapter_desc.Description);
+        if (to_lower(name).find(adapter_name_part) != std::string::npos &&
+            adapter_supports_11_0(adapter)) {
+          break;
+        }
+        adapter_names += (adapter_names.empty() ? "" : ", ") + name;
+      }
+      adapter->Release();
+      adapter = nullptr;
+    }
+    if (!adapter) {
+      REXLOG_ERROR(
+          "No adapter with \"{}\" in its name supports Direct3D 11 with the feature level 11_0. "
+          "Not using another one instead. Found: {}",
+          REXCVAR_GET(d3d11_adapter_name), adapter_names);
+      return false;
+    }
+  }
   if (adapter_cvar == -1) {
     Microsoft::WRL::ComPtr<IDXGIFactory6> dxgi_factory6;
     if (SUCCEEDED(dxgi_factory_->QueryInterface(IID_PPV_ARGS(&dxgi_factory6)))) {

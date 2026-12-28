@@ -260,6 +260,7 @@ class D3D11Presenter final : public Presenter {
   // presentation can't change that of the command processor. Null before Direct3D 11.1.
   Microsoft::WRL::ComPtr<ID3D11DeviceContext1> immediate_context_1_;
   Microsoft::WRL::ComPtr<ID3DDeviceContextState> present_context_state_;
+  bool is_overlay_logged_ = false;
 
   // Whether DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING is supported by DXGI (depends in
   // particular on the Windows 10 version and hardware support), primarily for

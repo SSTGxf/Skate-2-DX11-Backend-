@@ -21,6 +21,7 @@
 #include <rex/assert.h>
 #include <rex/cvar.h>
 #include <rex/graphics/d3d11/command_processor.h>
+#include <rex/graphics/d3d11/draw_coverage.h>
 #include <rex/graphics/d3d11/dxbc_shader_model_5_0.h>
 #include <rex/graphics/d3d11/dxbc_util.h>
 #include <rex/graphics/d3d11/shared_memory.h>
@@ -36,6 +37,16 @@ REXCVAR_DEFINE_BOOL(d3d11_stencil_transfer_scan, false, "GPU/D3D11",
                     "Experimental. Without stencil reference output, find out which stencil bits are "
                     "used before transferring stencil between render targets, to skip the passes of "
                     "the others")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// Off until validated on the hardware, see docs/D3D11_OPTIMIZATIONS.md of the title.
+REXCVAR_DEFINE_STRING(d3d11_optimizations, "none", "GPU/D3D11",
+                      "Optional optimizations: none, all, or names separated with commas (clear, "
+                      "overwrite, lazy, stencil, known, batching, extent, resolve, shaders, "
+                      "memory). A name with a minus is excluded, such as all,-lazy")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(d3d11_transfer_trace, 0, "GPU/D3D11",
+                     "Log everything done with the EDRAM contents in this number of frames, one in "
+                     "every 300")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(d3d11_stencil_reference_output, true, "GPU/D3D11",
                     "Transfer stencil in one pass using SV_StencilRef where the device supports it "
@@ -135,6 +146,33 @@ D3D11RenderTargetCache::~D3D11RenderTargetCache() { Shutdown(true); }
 
 bool D3D11RenderTargetCache::Initialize() {
   ID3D11Device* device = command_processor_.GetDevice();
+
+  std::string unknown_optimizations;
+  optimizations_ =
+      Optimizations::Parse(REXCVAR_GET(d3d11_optimizations), &unknown_optimizations);
+  if (!unknown_optimizations.empty()) {
+    REXGPU_ERROR("D3D11RenderTargetCache: Unknown optimizations in d3d11_optimizations: {}",
+                 unknown_optimizations);
+    return false;
+  }
+  if (optimizations_.extent) {
+    // Of the common code, for not taking the ownership of what's below the drawn rectangle.
+    rex::cvar::SetFlagByName("execute_unclipped_draw_vs_on_cpu", "true");
+  }
+  EdramTracker::Options tracker_options;
+  tracker_options.clear = optimizations_.clear;
+  tracker_options.overwrite = optimizations_.overwrite;
+  tracker_options.lazy = optimizations_.lazy;
+  tracker_options.stencil = optimizations_.stencil;
+  tracker_options.known = optimizations_.known;
+  tracker_options.batching = optimizations_.batching;
+  if (tracker_options.Any()) {
+    // Not accessible as a base from std::make_unique.
+    EdramTracker::Executor& executor = *this;
+    tracker_ = std::make_unique<EdramTracker>(tracker_options, executor);
+  }
+  tracked_render_targets_.assign(1, nullptr);
+  trace_frames_remaining_ = uint32_t(std::max(REXCVAR_GET(d3d11_transfer_trace), int32_t(0)));
 
   // Read once so the shaders and the textures stay consistent within the run.
   gamma_render_target_as_unorm16_ = REXCVAR_GET(gamma_render_target_as_unorm16);
@@ -391,6 +429,9 @@ bool D3D11RenderTargetCache::Initialize() {
   depth_stencil_desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
   states_created &=
       SUCCEEDED(device->CreateDepthStencilState(&depth_stencil_desc, &depth_stencil_clear_state_));
+  depth_stencil_desc.StencilEnable = FALSE;
+  states_created &=
+      SUCCEEDED(device->CreateDepthStencilState(&depth_stencil_desc, &depth_only_fill_state_));
   // Depth transfers.
   depth_stencil_desc.StencilEnable = use_stencil_reference_output_ ? TRUE : FALSE;
   if (depth_transfer_not_equal_test_) {
@@ -402,6 +443,9 @@ bool D3D11RenderTargetCache::Initialize() {
   }
   states_created &=
       SUCCEEDED(device->CreateDepthStencilState(&depth_stencil_desc, &depth_transfer_state_));
+  depth_stencil_desc.StencilEnable = FALSE;
+  states_created &=
+      SUCCEEDED(device->CreateDepthStencilState(&depth_stencil_desc, &depth_only_transfer_state_));
   if (!states_created) {
     REXGPU_ERROR("D3D11RenderTargetCache: Failed to create the fixed-function state objects");
     Shutdown();
@@ -410,10 +454,11 @@ bool D3D11RenderTargetCache::Initialize() {
 
   REXGPU_INFO(
       "D3D11RenderTargetCache: host render targets, {}x{} resolution scale, {} 2x MSAA, stencil "
-      "transfers in {}",
+      "transfers in {}, optimizations: {}",
       draw_resolution_scale_x(), draw_resolution_scale_y(),
       msaa_2x_supported_ ? "native" : "emulated",
-      use_stencil_reference_output_ ? "one pass (SV_StencilRef)" : "eight passes");
+      use_stencil_reference_output_ ? "one pass (SV_StencilRef)" : "eight passes",
+      optimizations_.ToString());
 
   InitializeCommon();
   return true;
@@ -422,6 +467,10 @@ bool D3D11RenderTargetCache::Initialize() {
 void D3D11RenderTargetCache::Shutdown(bool from_destructor) {
   InvalidateRenderTargetBindings();
   std::memset(bound_render_targets_, 0, sizeof(bound_render_targets_));
+  // Before the render targets are destroyed.
+  tracker_.reset();
+  tracked_render_targets_.clear();
+  dumped_tiles_ = {};
   dump_shaders_.clear();
   transfer_shaders_.clear();
   clear_uint_ps_.Reset();
@@ -432,6 +481,8 @@ void D3D11RenderTargetCache::Shutdown(bool from_destructor) {
     state.Reset();
   }
   depth_transfer_state_.Reset();
+  depth_only_transfer_state_.Reset();
+  depth_only_fill_state_.Reset();
   depth_disabled_state_.Reset();
   rasterizer_state_.Reset();
   rectangle_vertex_buffer_.Reset();
@@ -472,11 +523,241 @@ bool D3D11RenderTargetCache::Update(bool is_rasterization_done,
                                  normalized_color_mask, vertex_shader)) {
     return false;
   }
-  PerformTransfersAndResolveClears(1 + xenos::kMaxColorRenderTargets,
-                                   last_update_accumulated_render_targets(),
-                                   last_update_transfers());
+  RenderTarget* const* render_targets = last_update_accumulated_render_targets();
+  for (uint32_t i = 0; i < 1 + xenos::kMaxColorRenderTargets; ++i) {
+    if (render_targets[i]) {
+      static_cast<D3D11RenderTarget*>(render_targets[i])->last_used_frame_ = frame_;
+    }
+  }
+  if (tracker_) {
+    UpdateTrackedOwners();
+    // What the tracker isn't responsible for.
+    if (render_targets[0] && !last_update_transfers()[0].empty() &&
+        IsHostDepthEncodingDifferent(render_targets[0]->key().GetDepthFormat())) {
+      PerformTransfersAndResolveClears(1, render_targets, last_update_transfers(), nullptr,
+                                       nullptr, true);
+    }
+  } else {
+    PerformTransfersAndResolveClears(1 + xenos::kMaxColorRenderTargets, render_targets,
+                                     last_update_transfers());
+  }
   BindRenderTargets();
   return true;
+}
+
+void D3D11RenderTargetCache::BeginFrame() {
+  RenderTargetCache::BeginFrame();
+  ++frame_;
+  is_tracing_ = trace_frames_remaining_ && frame_ % 300 == 1;
+  if (is_tracing_) {
+    --trace_frames_remaining_;
+    REXGPU_INFO("EDRAM trace: frame {}", frame_);
+  }
+  if (optimizations_.memory && frame_ % 64 == 0) {
+    DestroyUnusedRenderTargetsIfNeeded();
+  }
+}
+
+void D3D11RenderTargetCache::DestroyUnusedRenderTargetsIfNeeded() {
+  // Long enough for what's used only once in a while, such as when a menu is opened, not to be
+  // created again and again.
+  constexpr uint64_t kUnusedFrames = 1200;
+  statistics_.render_targets_destroyed +=
+      DestroyUnusedRenderTargets([this](RenderTarget* base_render_target) {
+        auto& render_target = *static_cast<D3D11RenderTarget*>(base_render_target);
+        if (render_target.last_used_frame_ + kUnusedFrames > frame_ ||
+            (tracker_ && tracker_->IsReferenced(render_target.tracked_))) {
+          return false;
+        }
+        if (tracker_) {
+          tracker_->RemoveTarget(render_target.tracked_);
+          tracked_render_targets_[render_target.tracked_] = nullptr;
+        }
+        for (DumpedTile& tile : dumped_tiles_) {
+          if (tile.render_target == &render_target) {
+            tile = {};
+          }
+        }
+        for (RenderTarget*& bound_render_target : bound_render_targets_) {
+          if (bound_render_target == &render_target) {
+            bound_render_target = nullptr;
+            InvalidateRenderTargetBindings();
+          }
+        }
+        statistics_.render_target_bytes -= render_target.bytes_;
+        REXGPU_INFO("D3D11RenderTargetCache: Destroyed {}, not used for {} frames",
+                    render_target.key().GetDebugName(), frame_ - render_target.last_used_frame_);
+        return true;
+      });
+}
+
+void D3D11RenderTargetCache::UpdateTrackedOwners() {
+  if (tracked_ownership_change_count_ == ownership_change_count()) {
+    return;
+  }
+  tracked_ownership_change_count_ = ownership_change_count();
+  trace_reason_ = "owner";
+  ForEachOwnedRange([this](uint32_t start_tiles, uint32_t end_tiles, RenderTarget* owner) {
+    auto& render_target = *static_cast<D3D11RenderTarget*>(owner);
+    EdramTracker::Target target = render_target.tracked_;
+    uint32_t tile = start_tiles;
+    while (tile < end_tiles) {
+      EdramTracker::Target previous = tracker_->owner(tile);
+      uint32_t part_end = tile + 1;
+      while (part_end < end_tiles && tracker_->owner(part_end) == previous) {
+        ++part_end;
+      }
+      if (previous != target) {
+        if (IsTracing()) {
+          REXGPU_INFO("EDRAM trace: owner {}...{} {} <- {}", tile, part_end,
+                      render_target.key().GetDebugName(),
+                      previous ? tracked_render_targets_[previous]->key().GetDebugName() : "none");
+        }
+        tracker_->SetOwner(target, tile, part_end);
+        ++render_target.content_serial_;
+      }
+      tile = part_end;
+    }
+  });
+}
+
+void D3D11RenderTargetCache::PrepareDraw(const draw_util::ViewportInfo& viewport,
+                                         const draw_util::Scissor& scissor,
+                                         reg::RB_DEPTHCONTROL normalized_depth_control,
+                                         uint32_t normalized_color_mask,
+                                         const Shader& vertex_shader, const Shader* pixel_shader,
+                                         D3D11SharedMemory& shared_memory) {
+  RenderTarget* const* render_targets = last_update_accumulated_render_targets();
+  uint8_t aspects[1 + xenos::kMaxColorRenderTargets] = {};
+  uint8_t written[1 + xenos::kMaxColorRenderTargets] = {};
+  if (render_targets[0]) {
+    if (normalized_depth_control.z_enable) {
+      aspects[0] |= EdramTracker::kMain;
+      if (normalized_depth_control.z_write_enable) {
+        written[0] |= EdramTracker::kMain;
+      }
+    }
+    if (normalized_depth_control.stencil_enable) {
+      aspects[0] |= EdramTracker::kStencil;
+      written[0] |= EdramTracker::kStencil;
+    }
+  }
+  for (uint32_t i = 0; i < xenos::kMaxColorRenderTargets; ++i) {
+    if (render_targets[1 + i] && ((normalized_color_mask >> (4 * i)) & 0b1111)) {
+      aspects[1 + i] = written[1 + i] = EdramTracker::kMain;
+    }
+  }
+  for (uint32_t i = 0; i < 1 + xenos::kMaxColorRenderTargets; ++i) {
+    if (written[i]) {
+      ++static_cast<D3D11RenderTarget*>(render_targets[i])->content_serial_;
+    }
+  }
+  if (!tracker_) {
+    return;
+  }
+
+  // What the host can change.
+  EdramTracker::Rectangle touched;
+  uint32_t scale_x = draw_resolution_scale_x(), scale_y = draw_resolution_scale_y();
+  touched.left = std::max(viewport.xy_offset[0], scissor.offset[0]) / scale_x;
+  touched.top = std::max(viewport.xy_offset[1], scissor.offset[1]) / scale_y;
+  touched.right = (std::min(viewport.xy_offset[0] + viewport.xy_extent[0],
+                            scissor.offset[0] + scissor.extent[0]) +
+                   scale_x - 1) /
+                  scale_x;
+  touched.bottom = (std::min(viewport.xy_offset[1] + viewport.xy_extent[1],
+                             scissor.offset[1] + scissor.extent[1]) +
+                    scale_y - 1) /
+                   scale_y;
+  if (touched.IsEmpty()) {
+    return;
+  }
+
+  bool is_needed[1 + xenos::kMaxColorRenderTargets] = {};
+  bool any_needed = false, any_coverage_useful = false;
+  for (uint32_t i = 0; i < 1 + xenos::kMaxColorRenderTargets; ++i) {
+    if (!aspects[i]) {
+      continue;
+    }
+    bool is_coverage_useful;
+    is_needed[i] =
+        tracker_->NeedsPrepareDraw(static_cast<D3D11RenderTarget*>(render_targets[i])->tracked_,
+                                   touched, aspects[i], written[i], is_coverage_useful);
+    any_needed |= is_needed[i];
+    any_coverage_useful |= is_needed[i] && is_coverage_useful;
+  }
+  if (!any_needed) {
+    return;
+  }
+
+  EdramTracker::Rectangle covered;
+  OverwrittenOutputs overwritten;
+  if (any_coverage_useful || normalized_depth_control.stencil_enable) {
+    overwritten = GetOverwrittenOutputs(register_file(), pixel_shader, normalized_depth_control,
+                                        normalized_color_mask);
+  }
+  EdramTracker::Rectangle bounds;
+  if ((optimizations_.extent && any_coverage_useful) ||
+      (optimizations_.overwrite && (overwritten.color_targets || overwritten.depth_aspects))) {
+    // The CPU doesn't see what the GPU has written.
+    bool are_vertices_available = true;
+    const Shader::ConstantRegisterMap& constant_map = vertex_shader.constant_register_map();
+    for (uint32_t i = 0; i < rex::countof(constant_map.vertex_fetch_bitmap); ++i) {
+      uint32_t bits_remaining = constant_map.vertex_fetch_bitmap[i];
+      uint32_t bit_index;
+      while (rex::bit_scan_forward(bits_remaining, &bit_index)) {
+        bits_remaining &= ~(uint32_t(1) << bit_index);
+        xenos::xe_gpu_vertex_fetch_t fetch = register_file().GetVertexFetch(i * 32 + bit_index);
+        are_vertices_available &=
+            !shared_memory.IsRangeGpuWritten(fetch.address << 2, fetch.size << 2);
+      }
+    }
+    if (!are_vertices_available ||
+        !GetCoveredRectangle(register_file(), memory_, coverage_interpreter_, vertex_shader,
+                             covered, bounds)) {
+      covered = {};
+    } else if (optimizations_.extent) {
+      touched.left = std::max(touched.left, bounds.left);
+      touched.top = std::max(touched.top, bounds.top);
+      touched.right = std::min(touched.right, bounds.right);
+      touched.bottom = std::min(touched.bottom, bounds.bottom);
+      if (touched.IsEmpty()) {
+        return;
+      }
+    }
+    covered.left = std::max(covered.left, touched.left);
+    covered.top = std::max(covered.top, touched.top);
+    covered.right = std::min(covered.right, touched.right);
+    covered.bottom = std::min(covered.bottom, touched.bottom);
+  }
+
+  trace_reason_ = "draw";
+  if (IsTracing()) {
+    REXGPU_INFO("EDRAM trace: draw touching {},{}...{},{}, covering {},{}...{},{}", touched.left,
+                touched.top, touched.right, touched.bottom, covered.left, covered.top,
+                covered.right, covered.bottom);
+  }
+  for (uint32_t i = 0; i < 1 + xenos::kMaxColorRenderTargets; ++i) {
+    if (!is_needed[i]) {
+      continue;
+    }
+    EdramTracker::Draw draw;
+    draw.touched = touched;
+    draw.aspects = aspects[i];
+    draw.written = written[i];
+    if (!covered.IsEmpty()) {
+      draw.covered = covered;
+      draw.overwritten =
+          i ? uint8_t((overwritten.color_targets >> (i - 1)) & 1) : overwritten.depth_aspects;
+      draw.stencil_value = overwritten.stencil_value;
+    }
+    if (!i) {
+      draw.stencil = GetStencilWrite(register_file(), normalized_depth_control);
+    }
+    tracker_->PrepareDraw(static_cast<D3D11RenderTarget*>(render_targets[i])->tracked_, draw);
+  }
+  // Only if there have been any transfers.
+  BindRenderTargets();
 }
 
 void D3D11RenderTargetCache::BindRenderTargets(ID3D11UnorderedAccessView* pixel_shader_uav) {
@@ -562,6 +843,14 @@ bool D3D11RenderTargetCache::Resolve(const memory::Memory& memory,
       // range to edram_buffer_.
       uint32_t dump_base, dump_row_length_used, dump_rows, dump_pitch;
       resolve_info.GetCopyEdramTileSpan(dump_base, dump_row_length_used, dump_rows, dump_pitch);
+      if (tracker_) {
+        trace_reason_ = "resolve";
+        tracker_->PrepareRead(dump_base, dump_row_length_used, dump_rows, dump_pitch);
+      }
+      if (IsTracing()) {
+        REXGPU_INFO("EDRAM trace: resolve from {}, {} x {} tiles, pitch {}", dump_base,
+                    dump_row_length_used, dump_rows, dump_pitch);
+      }
       if (!DumpRenderTargets(dump_base, dump_row_length_used, dump_rows, dump_pitch)) {
         REXGPU_ERROR("D3D11RenderTargetCache: Failed to dump host render targets for a resolve");
         return false;
@@ -622,7 +911,11 @@ bool D3D11RenderTargetCache::Resolve(const memory::Memory& memory,
   }
 
   // Clearing.
-  if (resolve_info.IsClearingDepth() || resolve_info.IsClearingColor()) {
+  if (tracker_) {
+    if (ResolveClearTracked(resolve_info)) {
+      ++statistics_.resolve_clears;
+    }
+  } else if (resolve_info.IsClearingDepth() || resolve_info.IsClearingColor()) {
     Transfer::Rectangle clear_rectangle;
     RenderTarget* clear_render_targets[2];
     // If PrepareHostRenderTargetsResolveClear returns false, may be just an
@@ -636,11 +929,73 @@ bool D3D11RenderTargetCache::Resolve(const memory::Memory& memory,
           resolve_info.rb_color_clear | (uint64_t(resolve_info.rb_color_clear_lo) << 32);
       PerformTransfersAndResolveClears(2, clear_render_targets, clear_transfers_, clear_values,
                                        &clear_rectangle);
+      for (RenderTarget* render_target : clear_render_targets) {
+        if (render_target) {
+          ++static_cast<D3D11RenderTarget*>(render_target)->content_serial_;
+        }
+      }
       ++statistics_.resolve_clears;
     }
   }
 
   return copied;
+}
+
+bool D3D11RenderTargetCache::ResolveClearTracked(const draw_util::ResolveInfo& resolve_info) {
+  if (!resolve_info.IsClearingDepth() && !resolve_info.IsClearingColor()) {
+    return false;
+  }
+  Transfer::Rectangle rectangle;
+  RenderTarget* render_targets[2];
+  if (!PrepareHostRenderTargetsResolveClear(resolve_info, rectangle, render_targets[0],
+                                            clear_transfers_[0], render_targets[1],
+                                            clear_transfers_[1])) {
+    return false;
+  }
+  UpdateTrackedOwners();
+  if (render_targets[0] && !clear_transfers_[0].empty() &&
+      IsHostDepthEncodingDifferent(render_targets[0]->key().GetDepthFormat())) {
+    PerformTransfersAndResolveClears(1, render_targets, clear_transfers_, nullptr, &rectangle,
+                                     true);
+  }
+  EdramTracker::Rectangle tracked_rectangle;
+  tracked_rectangle.left = rectangle.x_pixels;
+  tracked_rectangle.top = rectangle.y_pixels;
+  tracked_rectangle.right = rectangle.x_pixels + rectangle.width_pixels;
+  tracked_rectangle.bottom = rectangle.y_pixels + rectangle.height_pixels;
+  if (tracked_rectangle.IsEmpty()) {
+    return true;
+  }
+  const uint64_t clear_values[2] = {
+      resolve_info.rb_depth_clear,
+      resolve_info.rb_color_clear | (uint64_t(resolve_info.rb_color_clear_lo) << 32)};
+  trace_reason_ = "clear";
+  for (uint32_t i = 0; i < 2; ++i) {
+    if (!render_targets[i]) {
+      continue;
+    }
+    auto& render_target = *static_cast<D3D11RenderTarget*>(render_targets[i]);
+    render_target.last_used_frame_ = frame_;
+    ++render_target.content_serial_;
+    bool is_value_uniform = !render_target.key().Is64bpp() ||
+                            uint32_t(clear_values[i]) == uint32_t(clear_values[i] >> 32);
+    bool is_deferred = tracker_->Clear(render_target.tracked_, tracked_rectangle,
+                                       uint32_t(clear_values[i]), is_value_uniform);
+    if (IsTracing()) {
+      REXGPU_INFO("EDRAM trace: clear {} {},{} {}x{} to {:08X}{}",
+                  render_target.key().GetDebugName(), rectangle.x_pixels, rectangle.y_pixels,
+                  rectangle.width_pixels, rectangle.height_pixels, uint32_t(clear_values[i]),
+                  is_deferred ? ", deferred" : "");
+    }
+    if (!is_deferred) {
+      D3D11CommandProcessor::GpuPhaseScope gpu_phase(command_processor_,
+                                                     GpuTelemetry::kGpuFills);
+      BeginRectangleDraws();
+      ResolveClear(render_target, clear_values[i], rectangle);
+      EndRectangleDraws();
+    }
+  }
+  return true;
 }
 
 DXGI_FORMAT D3D11RenderTargetCache::GetColorResourceDXGIFormat(
@@ -869,8 +1224,27 @@ RenderTargetCache::RenderTarget* D3D11RenderTargetCache::CreateRenderTarget(Rend
     return nullptr;
   }
   ++statistics_.render_targets_created;
-  statistics_.render_target_bytes += uint64_t(desc.Width) * desc.Height * desc.SampleDesc.Count *
-                                     GetDXGIFormatBytesPerSample(desc.Format);
+  render_target->bytes_ = uint64_t(desc.Width) * desc.Height * desc.SampleDesc.Count *
+                          GetDXGIFormatBytesPerSample(desc.Format);
+  statistics_.render_target_bytes += render_target->bytes_;
+  render_target->last_used_frame_ = frame_;
+  if (tracker_) {
+    EdramTracker::TargetInfo info;
+    info.base_tiles = key.base_tiles;
+    info.pitch_tiles = key.GetPitchTiles();
+    info.tile_width_pixels =
+        xenos::kEdramTileWidthSamples >> (uint32_t(key.msaa_samples >= xenos::MsaaSamples::k4X) +
+                                          uint32_t(key.Is64bpp()));
+    info.tile_height_pixels =
+        xenos::kEdramTileHeightSamples >> uint32_t(key.msaa_samples >= xenos::MsaaSamples::k2X);
+    info.is_depth = key.is_depth;
+    info.is_64bpp = key.Is64bpp();
+    info.is_depth_eager = key.is_depth && IsHostDepthEncodingDifferent(key.GetDepthFormat());
+    render_target->tracked_ = tracker_->AddTarget(info);
+    tracked_render_targets_.resize(
+        std::max(tracked_render_targets_.size(), size_t(render_target->tracked_) + 1));
+    tracked_render_targets_[render_target->tracked_] = render_target.get();
+  }
   return render_target.release();
 }
 
@@ -1034,6 +1408,8 @@ void D3D11RenderTargetCache::StoreHostDepth(D3D11RenderTarget& render_target,
     }
     if (!is_set_up) {
       is_set_up = true;
+      // This buffer is used for resolves too.
+      dumped_tiles_ = {};
       // A texture bound for output can't be read.
       context->OMSetRenderTargets(0, nullptr, nullptr);
       InvalidateRenderTargetBindings();
@@ -1069,7 +1445,7 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
     uint32_t render_target_count, RenderTarget* const* render_targets,
     const std::vector<Transfer>* render_target_transfers,
     const uint64_t* render_target_resolve_clear_values,
-    const Transfer::Rectangle* resolve_clear_rectangle) {
+    const Transfer::Rectangle* resolve_clear_rectangle, bool depth_only) {
   bool resolve_clear_needed = render_target_resolve_clear_values && resolve_clear_rectangle;
   bool any_transfers = false;
   for (uint32_t i = 0; i < render_target_count; ++i) {
@@ -1096,11 +1472,6 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
 
   BeginRectangleDraws();
 
-  ID3D11Buffer* pixel_constant_buffers[3];
-  for (uint32_t i = 0; i < 3; ++i) {
-    pixel_constant_buffers[i] = constants_small_[i].Get();
-  }
-
   for (uint32_t i = 0; i < render_target_count; ++i) {
     if (!render_targets[i]) {
       continue;
@@ -1113,27 +1484,13 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
       uint32_t dest_pitch_tiles = dest_key.GetPitchTiles();
       bool dest_is_64bpp = dest_key.Is64bpp();
 
-      // Bind the destination first, so previous outputs become usable as
-      // sources, and the destination, if it was a source for the previous render
-      // target, must not be bound as one.
-      static ID3D11ShaderResourceView* const kNullSrvs[kTransferSRVRegisterCount] = {};
-      context->PSSetShaderResources(0, kTransferSRVRegisterCount, kNullSrvs);
-      if (dest_key.is_depth) {
-        context->OMSetRenderTargets(0, nullptr, dest.dsv());
-      } else {
-        ID3D11RenderTargetView* rtv = dest.rtv_load();
-        context->OMSetRenderTargets(1, &rtv, nullptr);
-      }
-      // When 2x is emulated with 4x, using sample 0 as 0 and 3 as 1.
-      UINT sample_mask =
-          dest_key.msaa_samples == xenos::MsaaSamples::k2X && !msaa_2x_supported_ ? 0b1001
-                                                                                  : UINT_MAX;
-      context->OMSetBlendState(nullptr, nullptr, sample_mask);
-      context->PSSetConstantBuffers(0, 3, pixel_constant_buffers);
+      BindTransferDestination(dest);
+      ++dest.content_serial_;
 
       // Gather the invocations and sort them to reduce state and binding
       // switches.
-      bool need_stencil_bit_draws = dest_key.is_depth && !use_stencil_reference_output_;
+      bool need_stencil_bit_draws =
+          dest_key.is_depth && !use_stencil_reference_output_ && !depth_only;
       current_transfer_invocations_.clear();
       current_transfer_invocations_.reserve(transfers.size() << uint32_t(need_stencil_bit_draws));
       uint32_t sort_index = 0;
@@ -1202,10 +1559,11 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
           current_transfer_invocations_.emplace_back(transfer, shader_key);
           if (j) {
             current_transfer_invocations_.back().transfer.host_depth_source = nullptr;
+          } else if (depth_only) {
+            current_transfer_invocations_.back().stencil_bits = 0;
           }
         }
       }
-      std::sort(current_transfer_invocations_.begin(), current_transfer_invocations_.end());
 
       // Clear the stencil to 0 where it will be loaded - will be setting the
       // bits that need to be 1 by discarding samples.
@@ -1220,137 +1578,7 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
         }
       }
 
-      for (auto it = current_transfer_invocations_.cbegin();
-           it != current_transfer_invocations_.cend(); ++it) {
-        // Merge transfers from the same source into one draw.
-        auto it_first = it, it_last = it;
-        for (auto it_merge = std::next(it);
-             it_merge != current_transfer_invocations_.cend() &&
-             it_first->CanBeMergedIntoOneDraw(*it_merge);
-             ++it_merge) {
-          it_last = it_merge;
-        }
-        rectangle_vertices_.clear();
-        for (auto it_merged = it_first; it_merged <= it_last; ++it_merged) {
-          Transfer::Rectangle rectangles[Transfer::kMaxRectanglesWithCutout];
-          uint32_t rectangle_count = it_merged->transfer.GetRectangles(
-              dest_key.base_tiles, dest_pitch_tiles, dest_key.msaa_samples, dest_is_64bpp,
-              rectangles, resolve_clear_rectangle);
-          for (uint32_t j = 0; j < rectangle_count; ++j) {
-            AppendRectangle(rectangles[j]);
-          }
-        }
-        // Skip the merged transfers in the subsequent iterations.
-        it = it_last;
-
-        ID3D11PixelShader* shader = GetOrCreateTransferShader(it->shader_key);
-        if (!shader) {
-          continue;
-        }
-        uint32_t vertex_count = UploadRectangles(first_vertex);
-        if (!vertex_count) {
-          continue;
-        }
-
-        auto& source = *static_cast<D3D11RenderTarget*>(it->transfer.source);
-        auto* host_depth_source = static_cast<D3D11RenderTarget*>(it->transfer.host_depth_source);
-        uint32_t bindings =
-            GetTransferShaderBindings(it->shader_key.mode, use_stencil_reference_output_);
-        ID3D11ShaderResourceView* srvs[kTransferSRVRegisterCount] = {};
-        if (bindings & kTransferBindingColorSRVBit) {
-          srvs[kTransferSRVRegisterColor] = source.srv();
-        }
-        if (bindings & kTransferBindingDepthSRVBit) {
-          srvs[kTransferSRVRegisterDepth] = source.srv();
-        }
-        if (bindings & kTransferBindingStencilSRVBit) {
-          srvs[kTransferSRVRegisterStencil] = source.srv_stencil();
-        }
-        if (bindings & kTransferBindingHostDepthSRVBit) {
-          assert_not_null(host_depth_source);
-          srvs[kTransferSRVRegisterHostDepth] = it->shader_key.host_depth_source_is_copy
-                                                    ? edram_uint_srvs_[0].Get()
-                                                    : host_depth_source->srv();
-        }
-        context->PSSetShaderResources(0, kTransferSRVRegisterCount, srvs);
-
-        TransferAddressConstant address_constant;
-        address_constant.dest_pitch = dest_pitch_tiles;
-        address_constant.source_pitch = source.key().GetPitchTiles();
-        address_constant.source_to_dest =
-            int32_t(dest_key.base_tiles) - int32_t(source.key().base_tiles);
-        if (!UploadConstants(constants_small_[kTransferCBVRegisterAddress].Get(),
-                             &address_constant, sizeof(address_constant))) {
-          continue;
-        }
-        if (bindings & kTransferBindingHostDepthAddressConstantBit) {
-          TransferAddressConstant host_depth_address_constant;
-          host_depth_address_constant.dest_pitch = dest_pitch_tiles;
-          host_depth_address_constant.source_pitch = host_depth_source->key().GetPitchTiles();
-          host_depth_address_constant.source_to_dest =
-              int32_t(dest_key.base_tiles) - int32_t(host_depth_source->key().base_tiles);
-          if (!UploadConstants(constants_small_[kTransferCBVRegisterHostDepthAddress].Get(),
-                               &host_depth_address_constant,
-                               sizeof(host_depth_address_constant))) {
-            continue;
-          }
-        }
-
-        bool is_stencil_bit = (bindings & kTransferBindingStencilMaskConstantBit) != 0;
-        // Few of the bits are usually used, but each needs a pass of the whole area. So first
-        // find out which are.
-        ID3D11PixelShader* scan_shader = nullptr;
-        if (is_stencil_bit && stencil_scan_vs_) {
-          TransferShaderKey scan_shader_key = it->shader_key;
-          scan_shader_key.stencil_scan = 1;
-          scan_shader = GetOrCreateTransferShader(scan_shader_key);
-        }
-        if (scan_shader) {
-          static const UINT kZero[4] = {};
-          ID3D11UnorderedAccessView* scan_uav = stencil_scan_uav_.Get();
-          context->ClearUnorderedAccessViewUint(scan_uav, kZero);
-          // With the destination still bound for its sample count.
-          context->OMSetRenderTargetsAndUnorderedAccessViews(0, nullptr, dest.dsv(), 0, 1,
-                                                             &scan_uav, nullptr);
-          context->OMSetDepthStencilState(depth_disabled_state_.Get(), 0);
-          context->PSSetShader(scan_shader, nullptr, 0);
-          context->Draw(vertex_count, first_vertex);
-          ++statistics_.transfer_draws;
-          context->OMSetRenderTargets(0, nullptr, dest.dsv());
-          ID3D11ShaderResourceView* scan_srv = stencil_scan_srv_.Get();
-          context->VSSetShaderResources(0, 1, &scan_srv);
-          context->VSSetShader(stencil_scan_vs_.Get(), nullptr, 0);
-        }
-
-        context->PSSetShader(shader, nullptr, 0);
-        if (is_stencil_bit) {
-          for (uint32_t j = 0; j < 8; ++j) {
-            ID3D11Buffer* stencil_bit_constants = stencil_bit_constants_[j].Get();
-            context->PSSetConstantBuffers(kTransferCBVRegisterStencilMask, 1,
-                                          &stencil_bit_constants);
-            if (scan_shader) {
-              context->VSSetConstantBuffers(0, 1, &stencil_bit_constants);
-            }
-            context->OMSetDepthStencilState(stencil_bit_states_[j].Get(), UINT8_MAX);
-            ID3D11Query* pass_query = command_processor_.BeginStencilPassQuery();
-            context->Draw(vertex_count, first_vertex);
-            if (pass_query) {
-              context->End(pass_query);
-            }
-            ++statistics_.transfer_draws;
-          }
-          if (scan_shader) {
-            ID3D11ShaderResourceView* null_srv = nullptr;
-            context->VSSetShaderResources(0, 1, &null_srv);
-            context->VSSetShader(rectangle_vs_.Get(), nullptr, 0);
-          }
-        } else {
-          context->OMSetDepthStencilState(
-              dest_key.is_depth ? depth_transfer_state_.Get() : depth_disabled_state_.Get(), 0);
-          context->Draw(vertex_count, first_vertex);
-          ++statistics_.transfer_draws;
-        }
-      }
+      DrawTransferInvocations(dest, resolve_clear_rectangle);
     }
 
     if (resolve_clear_needed) {
@@ -1361,9 +1589,369 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
   EndRectangleDraws();
 }
 
+void D3D11RenderTargetCache::BindTransferDestination(D3D11RenderTarget& dest) {
+  ID3D11DeviceContext* context = command_processor_.GetContext();
+  RenderTargetKey dest_key = dest.key();
+  // Bind the destination first, so previous outputs become usable as
+  // sources, and the destination, if it was a source for the previous render
+  // target, must not be bound as one.
+  static ID3D11ShaderResourceView* const kNullSrvs[kTransferSRVRegisterCount] = {};
+  context->PSSetShaderResources(0, kTransferSRVRegisterCount, kNullSrvs);
+  if (dest_key.is_depth) {
+    context->OMSetRenderTargets(0, nullptr, dest.dsv());
+  } else {
+    ID3D11RenderTargetView* rtv = dest.rtv_load();
+    context->OMSetRenderTargets(1, &rtv, nullptr);
+  }
+  // When 2x is emulated with 4x, using sample 0 as 0 and 3 as 1.
+  UINT sample_mask =
+      dest_key.msaa_samples == xenos::MsaaSamples::k2X && !msaa_2x_supported_ ? 0b1001
+                                                                              : UINT_MAX;
+  context->OMSetBlendState(nullptr, nullptr, sample_mask);
+  ID3D11Buffer* pixel_constant_buffers[3];
+  for (uint32_t i = 0; i < 3; ++i) {
+    pixel_constant_buffers[i] = constants_small_[i].Get();
+  }
+  context->PSSetConstantBuffers(0, 3, pixel_constant_buffers);
+}
+
+void D3D11RenderTargetCache::DrawTransferInvocations(
+    D3D11RenderTarget& dest, const Transfer::Rectangle* resolve_clear_rectangle) {
+  ID3D11DeviceContext* context = command_processor_.GetContext();
+  RenderTargetKey dest_key = dest.key();
+  uint32_t dest_pitch_tiles = dest_key.GetPitchTiles();
+  bool dest_is_64bpp = dest_key.Is64bpp();
+  std::sort(current_transfer_invocations_.begin(), current_transfer_invocations_.end());
+  uint32_t first_vertex;
+  for (auto it = current_transfer_invocations_.cbegin();
+       it != current_transfer_invocations_.cend(); ++it) {
+    // Merge transfers from the same source into one draw.
+    auto it_first = it, it_last = it;
+    for (auto it_merge = std::next(it);
+         it_merge != current_transfer_invocations_.cend() &&
+         it_first->CanBeMergedIntoOneDraw(*it_merge);
+         ++it_merge) {
+      it_last = it_merge;
+    }
+    rectangle_vertices_.clear();
+    for (auto it_merged = it_first; it_merged <= it_last; ++it_merged) {
+      Transfer::Rectangle rectangles[Transfer::kMaxRectanglesWithCutout];
+      uint32_t rectangle_count = it_merged->transfer.GetRectangles(
+          dest_key.base_tiles, dest_pitch_tiles, dest_key.msaa_samples, dest_is_64bpp,
+          rectangles, resolve_clear_rectangle);
+      for (uint32_t j = 0; j < rectangle_count; ++j) {
+        AppendRectangle(rectangles[j]);
+      }
+    }
+    // Skip the merged transfers in the subsequent iterations.
+    it = it_last;
+
+    ID3D11PixelShader* shader = GetOrCreateTransferShader(it->shader_key);
+    if (!shader) {
+      continue;
+    }
+    uint32_t vertex_count = UploadRectangles(first_vertex);
+    if (!vertex_count) {
+      continue;
+    }
+
+    auto& source = *static_cast<D3D11RenderTarget*>(it->transfer.source);
+    auto* host_depth_source = static_cast<D3D11RenderTarget*>(it->transfer.host_depth_source);
+    uint32_t bindings =
+        GetTransferShaderBindings(it->shader_key.mode, use_stencil_reference_output_);
+    ID3D11ShaderResourceView* srvs[kTransferSRVRegisterCount] = {};
+    if (bindings & kTransferBindingColorSRVBit) {
+      srvs[kTransferSRVRegisterColor] = source.srv();
+    }
+    if (bindings & kTransferBindingDepthSRVBit) {
+      srvs[kTransferSRVRegisterDepth] = source.srv();
+    }
+    if (bindings & kTransferBindingStencilSRVBit) {
+      srvs[kTransferSRVRegisterStencil] = source.srv_stencil();
+    }
+    if (bindings & kTransferBindingHostDepthSRVBit) {
+      assert_not_null(host_depth_source);
+      srvs[kTransferSRVRegisterHostDepth] = it->shader_key.host_depth_source_is_copy
+                                                ? edram_uint_srvs_[0].Get()
+                                                : host_depth_source->srv();
+    }
+    context->PSSetShaderResources(0, kTransferSRVRegisterCount, srvs);
+
+    TransferAddressConstant address_constant;
+    address_constant.dest_pitch = dest_pitch_tiles;
+    address_constant.source_pitch = source.key().GetPitchTiles();
+    address_constant.source_to_dest =
+        int32_t(dest_key.base_tiles) - int32_t(source.key().base_tiles);
+    if (!UploadConstants(constants_small_[kTransferCBVRegisterAddress].Get(),
+                         &address_constant, sizeof(address_constant))) {
+      continue;
+    }
+    if (bindings & kTransferBindingHostDepthAddressConstantBit) {
+      TransferAddressConstant host_depth_address_constant;
+      host_depth_address_constant.dest_pitch = dest_pitch_tiles;
+      host_depth_address_constant.source_pitch = host_depth_source->key().GetPitchTiles();
+      host_depth_address_constant.source_to_dest =
+          int32_t(dest_key.base_tiles) - int32_t(host_depth_source->key().base_tiles);
+      if (!UploadConstants(constants_small_[kTransferCBVRegisterHostDepthAddress].Get(),
+                           &host_depth_address_constant,
+                           sizeof(host_depth_address_constant))) {
+        continue;
+      }
+    }
+
+    bool is_stencil_bit = (bindings & kTransferBindingStencilMaskConstantBit) != 0;
+    D3D11CommandProcessor::GpuPhaseScope gpu_phase(
+        command_processor_, is_stencil_bit      ? GpuTelemetry::kGpuStencilTransfers
+                            : dest_key.is_depth ? GpuTelemetry::kGpuDepthTransfers
+                                                : GpuTelemetry::kGpuColorTransfers);
+    // Few of the bits are usually used, but each needs a pass of the whole area. So first
+    // find out which are.
+    ID3D11PixelShader* scan_shader = nullptr;
+    if (is_stencil_bit && stencil_scan_vs_) {
+      TransferShaderKey scan_shader_key = it->shader_key;
+      scan_shader_key.stencil_scan = 1;
+      scan_shader = GetOrCreateTransferShader(scan_shader_key);
+    }
+    if (scan_shader) {
+      static const UINT kZero[4] = {};
+      ID3D11UnorderedAccessView* scan_uav = stencil_scan_uav_.Get();
+      context->ClearUnorderedAccessViewUint(scan_uav, kZero);
+      // With the destination still bound for its sample count.
+      context->OMSetRenderTargetsAndUnorderedAccessViews(0, nullptr, dest.dsv(), 0, 1,
+                                                         &scan_uav, nullptr);
+      context->OMSetDepthStencilState(depth_disabled_state_.Get(), 0);
+      context->PSSetShader(scan_shader, nullptr, 0);
+      context->Draw(vertex_count, first_vertex);
+      ++statistics_.transfer_draws;
+      context->OMSetRenderTargets(0, nullptr, dest.dsv());
+      ID3D11ShaderResourceView* scan_srv = stencil_scan_srv_.Get();
+      context->VSSetShaderResources(0, 1, &scan_srv);
+      context->VSSetShader(stencil_scan_vs_.Get(), nullptr, 0);
+    }
+
+    context->PSSetShader(shader, nullptr, 0);
+    if (is_stencil_bit) {
+      statistics_.stencil_passes += std::popcount(it->stencil_bits);
+      statistics_.stencil_passes_avoided += 8 - std::popcount(it->stencil_bits);
+      for (uint32_t j = 0; j < 8; ++j) {
+        if (!(it->stencil_bits & (1 << j))) {
+          continue;
+        }
+        ID3D11Buffer* stencil_bit_constants = stencil_bit_constants_[j].Get();
+        context->PSSetConstantBuffers(kTransferCBVRegisterStencilMask, 1,
+                                      &stencil_bit_constants);
+        if (scan_shader) {
+          context->VSSetConstantBuffers(0, 1, &stencil_bit_constants);
+        }
+        context->OMSetDepthStencilState(stencil_bit_states_[j].Get(), UINT8_MAX);
+        ID3D11Query* pass_query = command_processor_.BeginStencilPassQuery();
+        context->Draw(vertex_count, first_vertex);
+        if (pass_query) {
+          context->End(pass_query);
+        }
+        ++statistics_.transfer_draws;
+      }
+      if (scan_shader) {
+        ID3D11ShaderResourceView* null_srv = nullptr;
+        context->VSSetShaderResources(0, 1, &null_srv);
+        context->VSSetShader(rectangle_vs_.Get(), nullptr, 0);
+      }
+    } else {
+      ID3D11DepthStencilState* state = depth_disabled_state_.Get();
+      if (dest_key.is_depth) {
+        ++statistics_.depth_transfer_draws;
+        if (it->is_stencil_only) {
+          state = stencil_clear_state_.Get();
+        } else {
+          state = it->stencil_bits ? depth_transfer_state_.Get() : depth_only_transfer_state_.Get();
+        }
+      }
+      context->OMSetDepthStencilState(state, 0);
+      context->Draw(vertex_count, first_vertex);
+      ++statistics_.transfer_draws;
+    }
+  }
+}
+
+template <typename F>
+void D3D11RenderTargetCache::ForEachRunPart(RenderTargetKey key, const EdramTracker::Run& run,
+                                            F&& function) {
+  // Transfers are either before the EDRAM addressing wrapping or after it.
+  uint32_t base = key.base_tiles;
+  if (run.start_tiles < base && run.end_tiles > base) {
+    function(run.start_tiles, base);
+    function(base, run.end_tiles);
+  } else {
+    function(run.start_tiles, run.end_tiles);
+  }
+}
+
+void D3D11RenderTargetCache::CopyTiles(EdramTracker::Target dest_target,
+                                       const std::vector<EdramTracker::Run>& runs) {
+  GpuTelemetry::ScopedNanosecondTimer timer(command_processor_.telemetry(),
+                                            GpuTelemetry::kTransferNanoseconds);
+  D3D11CommandProcessor::GpuPhaseScope gpu_phase(command_processor_, GpuTelemetry::kGpuTransfers);
+  ID3D11DeviceContext* context = command_processor_.GetContext();
+  D3D11RenderTarget& dest = *tracked_render_targets_[dest_target];
+  RenderTargetKey dest_key = dest.key();
+  uint32_t dest_pitch_tiles = dest_key.GetPitchTiles();
+  bool dest_is_64bpp = dest_key.Is64bpp();
+
+  BeginRectangleDraws();
+  BindTransferDestination(dest);
+
+  for (const EdramTracker::Run& run : runs) {
+    tracked_render_targets_[run.source]->SetTemporarySortIndex(UINT32_MAX);
+  }
+  current_transfer_invocations_.clear();
+  uint32_t sort_index = 0;
+  // The values of the known bits of the areas where stencil is transferred bit by bit.
+  uint32_t stencil_values_used[8] = {};
+  for (const EdramTracker::Run& run : runs) {
+    D3D11RenderTarget& source = *tracked_render_targets_[run.source];
+    if (source.temporary_sort_index() == UINT32_MAX) {
+      source.SetTemporarySortIndex(sort_index++);
+    }
+    RenderTargetKey source_key = source.key();
+    uint32_t tile_count = run.end_tiles - run.start_tiles;
+    ++statistics_.transfers;
+    statistics_.transferred_tiles += tile_count;
+    if (IsTracing()) {
+      REXGPU_INFO("EDRAM trace: copy {}...{} {} <- {},{}{} known stencil {:02X}, for {}",
+                  run.start_tiles, run.end_tiles, dest_key.GetDebugName(),
+                  source_key.GetDebugName(),
+                  (run.aspects & EdramTracker::kMain) ? (dest_key.is_depth ? " depth" : " color")
+                                                      : "",
+                  (run.aspects & EdramTracker::kStencil) ? " stencil" : "",
+                  run.stencil_known_bits, trace_reason_);
+    }
+    TransferShaderKey shader_key;
+    shader_key.dest_msaa_samples = dest_key.msaa_samples;
+    shader_key.dest_resource_format = dest_key.resource_format;
+    shader_key.source_msaa_samples = source_key.msaa_samples;
+    shader_key.source_resource_format = source_key.resource_format;
+    shader_key.host_depth_source_msaa_samples = xenos::MsaaSamples::k1X;
+    bool stencil_bit_by_bit =
+        (run.aspects & EdramTracker::kStencil) && !use_stencil_reference_output_;
+    if (stencil_bit_by_bit) {
+      stencil_values_used[run.value >> 5] |= UINT32_C(1) << (run.value & 31);
+    }
+    ForEachRunPart(dest_key, run, [&](uint32_t start_tiles, uint32_t end_tiles) {
+      Transfer transfer(start_tiles, end_tiles, &source, nullptr);
+      if ((run.aspects & EdramTracker::kMain) || !stencil_bit_by_bit) {
+        if (dest_key.is_depth) {
+          shader_key.mode =
+              source_key.is_depth ? TransferMode::kDepthToDepth : TransferMode::kColorToDepth;
+        } else {
+          shader_key.mode =
+              source_key.is_depth ? TransferMode::kDepthToColor : TransferMode::kColorToColor;
+        }
+        TransferInvocation& invocation =
+            current_transfer_invocations_.emplace_back(transfer, shader_key);
+        if (dest_key.is_depth) {
+          invocation.stencil_bits =
+              (run.aspects & EdramTracker::kStencil) && !stencil_bit_by_bit ? UINT8_MAX : 0;
+          invocation.is_stencil_only = !(run.aspects & EdramTracker::kMain);
+        }
+      }
+      if (stencil_bit_by_bit) {
+        if (run.stencil_known_bits != UINT8_MAX) {
+          shader_key.mode = source_key.is_depth ? TransferMode::kDepthToStencilBit
+                                                : TransferMode::kColorToStencilBit;
+          current_transfer_invocations_.emplace_back(transfer, shader_key).stencil_bits =
+              uint8_t(~run.stencil_known_bits);
+        } else {
+          statistics_.stencil_passes_avoided += 8;
+        }
+      }
+    });
+  }
+
+  // Write the known bits of the stencil, and zero to those to be set where needed.
+  for (uint32_t value = 0; value < 256; ++value) {
+    if (!(stencil_values_used[value >> 5] & (UINT32_C(1) << (value & 31)))) {
+      continue;
+    }
+    D3D11CommandProcessor::GpuPhaseScope stencil_phase(command_processor_,
+                                                       GpuTelemetry::kGpuStencilTransfers);
+    rectangle_vertices_.clear();
+    for (const EdramTracker::Run& run : runs) {
+      if (!(run.aspects & EdramTracker::kStencil) || run.value != value) {
+        continue;
+      }
+      ForEachRunPart(dest_key, run, [&](uint32_t start_tiles, uint32_t end_tiles) {
+        Transfer::Rectangle rectangles[Transfer::kMaxRectanglesWithoutCutout];
+        uint32_t rectangle_count = Transfer::GetRangeRectangles(
+            start_tiles, end_tiles, dest_key.base_tiles, dest_pitch_tiles, dest_key.msaa_samples,
+            dest_is_64bpp, rectangles);
+        for (uint32_t i = 0; i < rectangle_count; ++i) {
+          AppendRectangle(rectangles[i]);
+        }
+      });
+    }
+    uint32_t first_vertex;
+    uint32_t vertex_count = UploadRectangles(first_vertex);
+    if (vertex_count) {
+      context->PSSetShader(nullptr, nullptr, 0);
+      context->OMSetDepthStencilState(stencil_clear_state_.Get(), value);
+      context->Draw(vertex_count, first_vertex);
+      ++statistics_.transfer_draws;
+    }
+  }
+
+  DrawTransferInvocations(dest, nullptr);
+  EndRectangleDraws();
+}
+
+void D3D11RenderTargetCache::FillTiles(EdramTracker::Target dest_target,
+                                       const std::vector<EdramTracker::Run>& runs) {
+  GpuTelemetry::ScopedNanosecondTimer timer(command_processor_.telemetry(),
+                                            GpuTelemetry::kTransferNanoseconds);
+  D3D11CommandProcessor::GpuPhaseScope gpu_phase(command_processor_, GpuTelemetry::kGpuTransfers);
+  D3D11CommandProcessor::GpuPhaseScope fill_phase(command_processor_, GpuTelemetry::kGpuFills);
+  D3D11RenderTarget& dest = *tracked_render_targets_[dest_target];
+  RenderTargetKey dest_key = dest.key();
+  auto get_clear_value = [&](uint32_t value) {
+    return value | (dest_key.Is64bpp() ? uint64_t(value) << 32 : 0);
+  };
+  bool is_whole = tracker_->CanFillWhole(dest_target, runs);
+  if (IsTracing()) {
+    for (const EdramTracker::Run& run : runs) {
+      REXGPU_INFO("EDRAM trace: fill {}...{} {} aspects {} with {:08X}{}, for {}", run.start_tiles,
+                  run.end_tiles, dest_key.GetDebugName(), run.aspects, run.value,
+                  is_whole ? " (whole)" : "", trace_reason_);
+    }
+  }
+  BeginRectangleDraws();
+  // The same value in different places is common, different values are not.
+  std::vector<bool> are_done(runs.size());
+  for (size_t i = 0; i < runs.size(); ++i) {
+    if (are_done[i]) {
+      continue;
+    }
+    rectangle_vertices_.clear();
+    for (size_t j = i; j < runs.size(); ++j) {
+      if (runs[j].aspects != runs[i].aspects || runs[j].value != runs[i].value) {
+        continue;
+      }
+      are_done[j] = true;
+      ForEachRunPart(dest_key, runs[j], [&](uint32_t start_tiles, uint32_t end_tiles) {
+        Transfer::Rectangle rectangles[Transfer::kMaxRectanglesWithoutCutout];
+        uint32_t rectangle_count = Transfer::GetRangeRectangles(
+            start_tiles, end_tiles, dest_key.base_tiles, dest_key.GetPitchTiles(),
+            dest_key.msaa_samples, dest_key.Is64bpp(), rectangles);
+        for (uint32_t k = 0; k < rectangle_count; ++k) {
+          AppendRectangle(rectangles[k]);
+        }
+      });
+    }
+    Fill(dest, get_clear_value(runs[i].value), runs[i].aspects, is_whole);
+  }
+  EndRectangleDraws();
+}
+
 void D3D11RenderTargetCache::ResolveClear(D3D11RenderTarget& render_target, uint64_t clear_value,
                                           const Transfer::Rectangle& rectangle) {
-  ID3D11DeviceContext* context = command_processor_.GetContext();
   RenderTargetKey key = render_target.key();
   // The rectangle is already clamped by PrepareHostRenderTargetsResolveClear.
   if (!rectangle.width_pixels || !rectangle.height_pixels) {
@@ -1372,7 +1960,15 @@ void D3D11RenderTargetCache::ResolveClear(D3D11RenderTarget& render_target, uint
   bool is_full = !rectangle.x_pixels && !rectangle.y_pixels &&
                  rectangle.width_pixels * draw_resolution_scale_x() >= render_target.width() &&
                  rectangle.height_pixels * draw_resolution_scale_y() >= render_target.height();
+  rectangle_vertices_.clear();
+  AppendRectangle(rectangle);
+  Fill(render_target, clear_value, EdramTracker::kMain | EdramTracker::kStencil, is_full);
+}
 
+void D3D11RenderTargetCache::Fill(D3D11RenderTarget& render_target, uint64_t clear_value,
+                                  uint8_t aspects, bool is_full) {
+  ID3D11DeviceContext* context = command_processor_.GetContext();
+  RenderTargetKey key = render_target.key();
   if (key.is_depth) {
     uint32_t depth_guest_clear_value = (uint32_t(clear_value) >> 8) & 0xFFFFFF;
     float depth_host_clear_value = 0.0f;
@@ -1387,14 +1983,16 @@ void D3D11RenderTargetCache::ResolveClear(D3D11RenderTarget& render_target, uint
     }
     UINT stencil_clear_value = UINT(clear_value) & 0xFF;
     if (is_full) {
-      context->ClearDepthStencilView(render_target.dsv(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL,
-                                     depth_host_clear_value, UINT8(stencil_clear_value));
+      context->ClearDepthStencilView(
+          render_target.dsv(),
+          ((aspects & EdramTracker::kMain) ? D3D11_CLEAR_DEPTH : 0) |
+              ((aspects & EdramTracker::kStencil) ? D3D11_CLEAR_STENCIL : 0),
+          depth_host_clear_value, UINT8(stencil_clear_value));
+      ++statistics_.fill_whole_clears;
       return;
     }
     // No clears of depth / stencil rectangles in Direct3D 11. Setting the depth
     // via an empty viewport depth range.
-    rectangle_vertices_.clear();
-    AppendRectangle(rectangle);
     uint32_t first_vertex;
     uint32_t vertex_count = UploadRectangles(first_vertex);
     if (!vertex_count) {
@@ -1408,10 +2006,17 @@ void D3D11RenderTargetCache::ResolveClear(D3D11RenderTarget& render_target, uint
     context->RSSetViewports(1, &viewport);
     context->OMSetRenderTargets(0, nullptr, render_target.dsv());
     context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
-    context->OMSetDepthStencilState(depth_stencil_clear_state_.Get(), stencil_clear_value);
+    ID3D11DepthStencilState* state = depth_stencil_clear_state_.Get();
+    if (aspects == EdramTracker::kMain) {
+      state = depth_only_fill_state_.Get();
+    } else if (aspects == EdramTracker::kStencil) {
+      state = stencil_clear_state_.Get();
+    }
+    context->OMSetDepthStencilState(state, stencil_clear_value);
     context->PSSetShader(nullptr, nullptr, 0);
     context->Draw(vertex_count, first_vertex);
     ++statistics_.transfer_draws;
+    ++statistics_.fill_draws;
     // Restore the viewport for transfers.
     viewport.MinDepth = 0.0f;
     viewport.MaxDepth = 1.0f;
@@ -1480,6 +2085,7 @@ void D3D11RenderTargetCache::ResolveClear(D3D11RenderTarget& render_target, uint
     }
     if (is_exact) {
       context->ClearRenderTargetView(render_target.rtv_load(), color_float);
+      ++statistics_.fill_whole_clears;
       return;
     }
   }
@@ -1489,8 +2095,6 @@ void D3D11RenderTargetCache::ResolveClear(D3D11RenderTarget& render_target, uint
                        sizeof(float) * 4)) {
     return;
   }
-  rectangle_vertices_.clear();
-  AppendRectangle(rectangle);
   uint32_t first_vertex;
   uint32_t vertex_count = UploadRectangles(first_vertex);
   if (!vertex_count) {
@@ -1505,6 +2109,7 @@ void D3D11RenderTargetCache::ResolveClear(D3D11RenderTarget& render_target, uint
   context->PSSetConstantBuffers(0, 1, &constants);
   context->Draw(vertex_count, first_vertex);
   ++statistics_.transfer_draws;
+  ++statistics_.fill_draws;
 }
 
 bool D3D11RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump_row_length_used,
@@ -1514,6 +2119,40 @@ bool D3D11RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
   if (dump_rectangles_.empty()) {
     return true;
   }
+
+  if (optimizations_.resolve) {
+    // Skip what's already in the buffer from the previous dumps.
+    auto for_each_tile = [&](const ResolveCopyDumpRectangle& rectangle, auto&& function) {
+      ResolveCopyDumpRectangle::Dispatch dispatches[ResolveCopyDumpRectangle::kMaxDispatches];
+      uint32_t dispatch_count =
+          rectangle.GetDispatches(dump_pitch, dump_row_length_used, dispatches);
+      for (uint32_t i = 0; i < dispatch_count; ++i) {
+        for (uint32_t y = 0; y < dispatches[i].height_tiles; ++y) {
+          for (uint32_t x = 0; x < dispatches[i].width_tiles; ++x) {
+            function((dump_base + dispatches[i].offset + y * dump_pitch + x) &
+                     (xenos::kEdramTileCount - 1));
+          }
+        }
+      }
+    };
+    size_t count_before = dump_rectangles_.size();
+    std::erase_if(dump_rectangles_, [&](const ResolveCopyDumpRectangle& rectangle) {
+      const auto* render_target = static_cast<const D3D11RenderTarget*>(rectangle.render_target);
+      bool is_dumped = true;
+      for_each_tile(rectangle, [&](uint32_t tile) {
+        DumpedTile& dumped_tile = dumped_tiles_[tile];
+        is_dumped &= dumped_tile.render_target == render_target &&
+                     dumped_tile.content_serial == render_target->content_serial_;
+        dumped_tile = {render_target, render_target->content_serial_};
+      });
+      return is_dumped;
+    });
+    statistics_.dumps_skipped += count_before - dump_rectangles_.size();
+    if (dump_rectangles_.empty()) {
+      return true;
+    }
+  }
+  D3D11CommandProcessor::GpuPhaseScope gpu_phase(command_processor_, GpuTelemetry::kGpuDumps);
 
   // Gather the invocations and sort them to reduce state and binding switches.
   for (const ResolveCopyDumpRectangle& rectangle : dump_rectangles_) {
@@ -1604,6 +2243,9 @@ bool D3D11RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
     }
   }
   command_processor_.UnbindComputeResources(2, 1, kDumpCbufferCount);
+  if (!all_shaders_available) {
+    dumped_tiles_ = {};
+  }
   return all_shaders_available;
 }
 

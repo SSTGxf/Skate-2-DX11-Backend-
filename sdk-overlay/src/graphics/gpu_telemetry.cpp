@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numeric>
 
 #include <fmt/format.h>
@@ -60,6 +61,12 @@ std::string EscapeJson(const std::string& text) {
   }
   return escaped;
 }
+
+// In the order of GpuPhase.
+constexpr const char* kGpuPhaseNames[] = {
+    "transfer",         "resolve", "output", "color_transfer", "depth_transfer",
+    "stencil_transfer", "fill",    "dump"};
+static_assert(std::size(kGpuPhaseNames) == GpuTelemetry::kGpuPhaseCount);
 
 std::string FormatStatistics(const GpuTelemetry::FrameTimeStatistics& statistics,
                              const char* indent) {
@@ -131,7 +138,10 @@ void GpuTelemetry::Initialize(std::vector<std::pair<std::string, std::string>> p
     if (!csv_file_) {
       REXGPU_ERROR("Failed to open {} for writing GPU telemetry", csv_path);
     } else {
-      std::string header = "frame,time_s,frame_ms,gpu_ms,gpu_transfer_ms,gpu_resolve_ms";
+      std::string header = "frame,time_s,frame_ms,gpu_ms";
+      for (const char* name : kGpuPhaseNames) {
+        header += fmt::format(",gpu_{}_ms", name);
+      }
       for (const char* name : kCounterNames) {
         header += ',';
         header += name;
@@ -291,11 +301,12 @@ std::string GpuTelemetry::BuildJsonSummary() const {
   json += "  \"gpu_time\": " +
           FormatStatistics(CalculateFrameTimeStatistics(gpu_times_ms_), "  ") + ",\n";
   if (gpu_phase_frame_count_) {
-    json += fmt::format(
-        "  \"gpu_time_parts\": {{\n    \"transfer_average_ms\": {:.3f},\n"
-        "    \"resolve_average_ms\": {:.3f}\n  }},\n",
-        gpu_phase_totals_ms_[kGpuTransfers] / double(gpu_phase_frame_count_),
-        gpu_phase_totals_ms_[kGpuResolves] / double(gpu_phase_frame_count_));
+    json += "  \"gpu_time_parts\": {";
+    for (uint32_t i = 0; i < kGpuPhaseCount; ++i) {
+      json += fmt::format("{}\n    \"{}_average_ms\": {:.3f}", i ? "," : "", kGpuPhaseNames[i],
+                          gpu_phase_totals_ms_[i] / double(gpu_phase_frame_count_));
+    }
+    json += "\n  },\n";
   }
   json += fmt::format("  \"total_frames\": {},\n  \"totals\": {{", frame_);
   for (uint32_t i = 0; i < kCounterCount; ++i) {

@@ -95,23 +95,24 @@ class D3D11CommandProcessor : public CommandProcessor {
   // Must be done before binding the shared memory for writing.
   void UnbindSharedMemoryFromGraphics();
   // Measures the GPU time of what's submitted within the scope, if statistics are recorded.
-  // Within another scope, belongs to the outer one.
+  // Within another scope, belongs to the outer one, except for the details, which are also
+  // measured on their own if enabled.
   class GpuPhaseScope {
    public:
     GpuPhaseScope(D3D11CommandProcessor& command_processor, GpuTelemetry::GpuPhase phase)
         : command_processor_(command_processor),
-          is_open_(command_processor.BeginGpuPhase(phase)) {}
+          index_(command_processor.BeginGpuPhase(phase)) {}
     GpuPhaseScope(const GpuPhaseScope&) = delete;
     GpuPhaseScope& operator=(const GpuPhaseScope&) = delete;
     ~GpuPhaseScope() {
-      if (is_open_) {
-        command_processor_.EndGpuPhase();
+      if (index_ != SIZE_MAX) {
+        command_processor_.EndGpuPhase(index_);
       }
     }
 
    private:
     D3D11CommandProcessor& command_processor_;
-    bool is_open_;
+    size_t index_;
   };
 
   // Returns a begun query to be ended after the draw, or null if statistics aren't recorded.
@@ -268,6 +269,7 @@ class D3D11CommandProcessor : public CommandProcessor {
 
   GpuTelemetry telemetry_;
   D3D11RenderTargetCache::Statistics telemetry_render_target_statistics_;
+  EdramTracker::Statistics telemetry_tracker_statistics_;
 
   bool frame_open_ = false;
   uint64_t frame_current_ = 1;
@@ -295,8 +297,10 @@ class D3D11CommandProcessor : public CommandProcessor {
     std::vector<Microsoft::WRL::ComPtr<ID3D11Query>> stencil_passes;
     size_t stencil_pass_count = 0;
   };
-  bool BeginGpuPhase(GpuTelemetry::GpuPhase phase);
-  void EndGpuPhase();
+  // Returns SIZE_MAX if not measured.
+  size_t BeginGpuPhase(GpuTelemetry::GpuPhase phase);
+  void EndGpuPhase(size_t index);
+  bool gpu_detail_phase_open_ = false;
   FrameTimestamps frame_timestamps_[kQueueFrames + 1];
   uint32_t frame_timestamps_index_ = 0;
   bool frame_timestamps_open_ = false;

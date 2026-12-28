@@ -29,6 +29,12 @@ REXCVAR_DEFINE_BOOL(d3d11_allow_variable_refresh_rate_and_tearing, true, "UI/D3D
                     "Allow variable refresh rate and tearing (flip model swap chains on "
                     "DXGI with tearing support, while vsync is off)");
 
+REXCVAR_DEFINE_BOOL(d3d11_present_separate_state, true, "UI/D3D11",
+                    "Present with a separate context state, so overlays drawing with the context "
+                    "can't change the state used for rendering. Disabling this is only for "
+                    "overlays that don't work otherwise, and can corrupt the picture")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 REXCVAR_DEFINE_INT32(d3d11_present_sync_interval, 0, "UI/D3D11",
                      "Number of display refreshes to show each present for. 0: present as soon as "
                      "possible, replacing the frames still waiting to be displayed, for the "
@@ -539,9 +545,26 @@ HRESULT D3D11Presenter::ExecuteAndPresent(ID3D11CommandList* command_list, UINT 
         context->ExecuteCommandList(command_list, TRUE);
         command_list = nullptr;
       }
+      if (command_processor_state && paint_context_.back_buffer_rtv) {
+        // Overlays may expect what's there in most applications when they present: the back
+        // buffer, and the viewport covering it. Unbound by presenting in the flip model.
+        ID3D11RenderTargetView* back_buffer_rtv = paint_context_.back_buffer_rtv.Get();
+        context->OMSetRenderTargets(1, &back_buffer_rtv, nullptr);
+        D3D11_VIEWPORT viewport = {};
+        viewport.Width = float(paint_context_.swap_chain_width);
+        viewport.Height = float(paint_context_.swap_chain_height);
+        viewport.MaxDepth = 1.0f;
+        context->RSSetViewports(1, &viewport);
+        D3D11_RECT scissor = {0, 0, LONG(paint_context_.swap_chain_width),
+                              LONG(paint_context_.swap_chain_height)};
+        context->RSSetScissorRects(1, &scissor);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      }
       result = paint_context_.swap_chain->Present(sync_interval,
                                                   present_flags | DXGI_PRESENT_DO_NOT_WAIT);
       if (command_processor_state) {
+        // Not to have the back buffer referenced when the swap chain is resized.
+        context->ClearState();
         immediate_context_1_->SwapDeviceContextState(command_processor_state.Get(), nullptr);
       }
       stats_locked_microseconds_.fetch_add(
@@ -549,6 +572,17 @@ HRESULT D3D11Presenter::ExecuteAndPresent(ID3D11CommandList* command_list, UINT 
                        std::chrono::steady_clock::now() - lock_start)
                        .count()),
           std::memory_order_relaxed);
+    }
+    if (!is_overlay_logged_ && stats_submitted_.load(std::memory_order_relaxed) >= 60) {
+      // Loaded by the overlay itself, not necessarily at once.
+      is_overlay_logged_ = true;
+      for (const wchar_t* name : {L"RTSSHooks64.dll", L"GameOverlayRenderer64.dll"}) {
+        if (GetModuleHandleW(name)) {
+          REXLOG_INFO("D3D11Presenter: overlay {} is loaded, {} context state",
+                      name[0] == L'R' ? "RivaTuner Statistics Server" : "Steam",
+                      present_context_state_ ? "separate" : "shared");
+        }
+      }
     }
     if (result != DXGI_ERROR_WAS_STILL_DRAWING ||
         std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(100)) {
@@ -873,11 +907,14 @@ bool D3D11Presenter::InitializeSurfaceIndependent() {
 
   Microsoft::WRL::ComPtr<ID3D11Device1> device_1;
   const D3D_FEATURE_LEVEL feature_level = provider_.GetFeatureLevel();
-  if (FAILED(device->QueryInterface(IID_PPV_ARGS(&device_1))) ||
+  // With the behavior of the original Direct3D 11 interfaces, like in the default state, as that's
+  // what overlays use.
+  if (!REXCVAR_GET(d3d11_present_separate_state) ||
+      FAILED(device->QueryInterface(IID_PPV_ARGS(&device_1))) ||
       FAILED(provider_.GetImmediateContext()->QueryInterface(
           IID_PPV_ARGS(&immediate_context_1_))) ||
       FAILED(device_1->CreateDeviceContextState(0, &feature_level, 1, D3D11_SDK_VERSION,
-                                                __uuidof(ID3D11Device1), nullptr,
+                                                __uuidof(ID3D11Device), nullptr,
                                                 &present_context_state_))) {
     present_context_state_.Reset();
     REXLOG_INFO("D3D11Presenter: no separate context state for presenting");

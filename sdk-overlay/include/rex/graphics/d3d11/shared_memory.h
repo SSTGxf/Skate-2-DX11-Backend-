@@ -33,6 +33,8 @@ class D3D11CommandProcessor;
 // unbind it after their dispatch or draw (D3D11CommandProcessor helpers).
 class D3D11SharedMemory : public SharedMemory {
  public:
+  using SharedMemory::IsRangeGpuWritten;
+
   D3D11SharedMemory(D3D11CommandProcessor& command_processor, memory::Memory& memory);
   ~D3D11SharedMemory() override;
 

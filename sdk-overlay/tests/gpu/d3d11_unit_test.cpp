@@ -20,6 +20,8 @@
 
 #include <rex/graphics/d3d11/dxbc_shader_model_5_0.h>
 #include <rex/graphics/d3d11/dxbc_util.h>
+#include <rex/graphics/d3d11/edram_tracker.h>
+#include <rex/graphics/d3d11/optimizations.h>
 #include <rex/graphics/d3d11/scaled_resolve_memory.h>
 #include <rex/graphics/d3d11/shader_storage.h>
 #include <rex/graphics/gpu_telemetry.h>
@@ -51,6 +53,8 @@ int g_failure_count = 0;
     }                                                                       \
   } while (false)
 
+#include "edram_tracker_test.inc"
+
 struct Bytecode {
   const char* name;
   const void* code;
@@ -68,6 +72,22 @@ const Bytecode kShaderModel5_1Shaders[] = {
     SHADER(texture_load_32bpb_scaled_cs),
     SHADER(texture_load_dxt1_rgba8_cs),
 };
+
+void TestOptimizationSwitches() {
+  CHECK(Optimizations::Parse("").ToString() == "none");
+  CHECK(Optimizations::Parse("none").ToString() == "none");
+  CHECK(Optimizations::Parse("lazy, stencil").ToString() == "lazy,stencil");
+  Optimizations all = Optimizations::Parse("all");
+  CHECK(all.clear && all.overwrite && all.lazy && all.stencil && all.known && all.batching &&
+        all.extent && all.resolve && all.shaders && all.memory);
+  Optimizations without_lazy = Optimizations::Parse("all,-lazy");
+  CHECK(!without_lazy.lazy && without_lazy.stencil && without_lazy.memory);
+  CHECK(Optimizations::Parse("all,none").ToString() == "none");
+  // A typo must be reported, not measured as if the optimization was on.
+  std::string unknown;
+  CHECK(Optimizations::Parse("lazy,stensil,-foo", &unknown).ToString() == "lazy");
+  CHECK(unknown == "stensil,foo");
+}
 
 void TestShaderStorage() {
   std::filesystem::path directory =
@@ -310,6 +330,8 @@ int main(int argc, char** argv) {
 
   TestShaderStorage();
   TestTelemetry();
+  TestOptimizationSwitches();
+  TestEdramTracker();
   ComPtr<ID3D11Device> device;
   ComPtr<ID3D11DeviceContext> context;
   if (use_device) {

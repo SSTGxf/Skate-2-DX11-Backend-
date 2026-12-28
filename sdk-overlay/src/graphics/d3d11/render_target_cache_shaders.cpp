@@ -54,6 +54,47 @@ void SplitUDiv(dxbc::Assembler& a, uint32_t scratch_register, const dxbc::Dest& 
   a.OpMov(quotient, dxbc::Src::R(scratch_register));
 }
 
+// The same, but without integer division, which takes many times more instructions than
+// anything else in these shaders on GPUs having no hardware for it, such as Fermi. The
+// dividend is below 2^14, and adding a half before dividing moves the result away from the
+// integers by much more than the error, so it's exact.
+//
+// By constants, XY of the dividend, to ZW of the quotient and XY of the remainder.
+void SplitUDivByConstants(dxbc::Assembler& a, uint32_t scratch_register,
+                          const dxbc::Dest& quotient_zw, const dxbc::Dest& remainder_xy,
+                          const dxbc::Src& dividend_xyxy, uint32_t divisor_x, uint32_t divisor_y) {
+  float reciprocal_x = 1.0f / float(divisor_x), reciprocal_y = 1.0f / float(divisor_y);
+  a.OpUToF(dxbc::Dest::R(scratch_register, 0b0011), dividend_xyxy);
+  a.OpMAd(dxbc::Dest::R(scratch_register, 0b0011), dxbc::Src::R(scratch_register),
+          dxbc::Src::LF(reciprocal_x, reciprocal_y, 0.0f, 0.0f),
+          dxbc::Src::LF(0.5f * reciprocal_x, 0.5f * reciprocal_y, 0.0f, 0.0f));
+  a.OpFToU(dxbc::Dest::R(scratch_register, 0b0011), dxbc::Src::R(scratch_register));
+  a.OpIMAd(dxbc::Dest::R(scratch_register, 0b1100), dxbc::Src::R(scratch_register, 0b01000100),
+           dxbc::Src::LI(-int32_t(divisor_x), -int32_t(divisor_y), -int32_t(divisor_x),
+                         -int32_t(divisor_y)),
+           dividend_xyxy);
+  a.OpMov(quotient_zw, dxbc::Src::R(scratch_register, 0b01000100));
+  a.OpMov(remainder_xy, dxbc::Src::R(scratch_register, 0b11101110));
+}
+// One component by a variable.
+void SplitUDivByVariable(dxbc::Assembler& a, uint32_t scratch_register, const dxbc::Dest& quotient,
+                         const dxbc::Dest& remainder, const dxbc::Src& dividend,
+                         const dxbc::Src& divisor) {
+  a.OpUToF(dxbc::Dest::R(scratch_register, 0b0001), dividend);
+  a.OpUToF(dxbc::Dest::R(scratch_register, 0b0010), divisor);
+  a.OpAdd(dxbc::Dest::R(scratch_register, 0b0001),
+          dxbc::Src::R(scratch_register, dxbc::Src::kXXXX), dxbc::Src::LF(0.5f));
+  a.OpDiv(dxbc::Dest::R(scratch_register, 0b0001),
+          dxbc::Src::R(scratch_register, dxbc::Src::kXXXX),
+          dxbc::Src::R(scratch_register, dxbc::Src::kYYYY));
+  a.OpFToU(dxbc::Dest::R(scratch_register, 0b0001),
+           dxbc::Src::R(scratch_register, dxbc::Src::kXXXX));
+  a.OpIMAd(dxbc::Dest::R(scratch_register, 0b0010),
+           dxbc::Src::R(scratch_register, dxbc::Src::kXXXX), -divisor, dividend);
+  a.OpMov(quotient, dxbc::Src::R(scratch_register, dxbc::Src::kXXXX));
+  a.OpMov(remainder, dxbc::Src::R(scratch_register, dxbc::Src::kYYYY));
+}
+
 }  // namespace
 
 const uint32_t D3D11RenderTargetCache::kTransferUsedBindings[size_t(
@@ -797,9 +838,16 @@ void D3D11RenderTargetCache::BuildTransferShader(TransferShaderKey key) {
       tile_height_samples >> uint32_t(key.dest_msaa_samples >= xenos::MsaaSamples::k2X);
   // r0.xy = destination pixel XY index within the 32bpp tile
   // r0.zw = 32bpp tile XY index
-  SplitUDiv(a, 3, dxbc::Dest::R(0, 0b1100), dxbc::Dest::R(0, 0b0011), dxbc::Src::R(0, 0b01000100),
-           dxbc::Src::LU(dest_tile_width_pixels, dest_tile_height_pixels, dest_tile_width_pixels,
-                         dest_tile_height_pixels));
+  if (optimizations_.shaders) {
+    SplitUDivByConstants(a, 3, dxbc::Dest::R(0, 0b1100), dxbc::Dest::R(0, 0b0011),
+                         dxbc::Src::R(0, 0b01000100), dest_tile_width_pixels,
+                         dest_tile_height_pixels);
+  } else {
+    SplitUDiv(a, 3, dxbc::Dest::R(0, 0b1100), dxbc::Dest::R(0, 0b0011),
+              dxbc::Src::R(0, 0b01000100),
+              dxbc::Src::LU(dest_tile_width_pixels, dest_tile_height_pixels, dest_tile_width_pixels,
+                            dest_tile_height_pixels));
+  }
 
   // r1.x = destination pitch in 32bpp tiles
   a.OpUBFE(dxbc::Dest::R(1, 0b0001), dxbc::Src::LU(xenos::kEdramPitchTilesBits), dxbc::Src::LU(0),
@@ -1135,7 +1183,8 @@ void D3D11RenderTargetCache::BuildTransferShader(TransferShaderKey key) {
            dxbc::Src::CB(cbuffer_index_address, kTransferCBVRegisterAddress, 0, dxbc::Src::kXXXX));
   // r1.w = source tile row
   // r2.x = source 32bpp tile within the row
-  SplitUDiv(a, 3, dxbc::Dest::R(1, 0b1000), dxbc::Dest::R(2, 0b0001), dxbc::Src::R(1, dxbc::Src::kWWWW),
+  (optimizations_.shaders ? SplitUDivByVariable : SplitUDiv)(
+      a, 3, dxbc::Dest::R(1, 0b1000), dxbc::Dest::R(2, 0b0001), dxbc::Src::R(1, dxbc::Src::kWWWW),
            dxbc::Src::R(2, dxbc::Src::kXXXX));
   // r1.x = pixel X within the source texture
   // r2.x = free
@@ -1834,7 +1883,8 @@ void D3D11RenderTargetCache::BuildTransferShader(TransferShaderKey key) {
                                      kTransferCBVRegisterHostDepthAddress, 0, dxbc::Src::kXXXX));
               // r0.z = host depth source tile row
               // r1.x = host depth source tile within the row
-              SplitUDiv(a, 3, dxbc::Dest::R(0, 0b0100), dxbc::Dest::R(1, 0b0001),
+              (optimizations_.shaders ? SplitUDivByVariable : SplitUDiv)(
+                  a, 3, dxbc::Dest::R(0, 0b0100), dxbc::Dest::R(1, 0b0001),
                        dxbc::Src::R(0, dxbc::Src::kZZZZ), dxbc::Src::R(1, dxbc::Src::kXXXX));
               // r0.x = pixel X within the host depth source texture
               // r1.x = free
@@ -2368,8 +2418,14 @@ void D3D11RenderTargetCache::BuildDumpShader(DumpPipelineKey key) {
   // r0.y = Y sample position within the tile
   // r0.z = X tile position
   // r0.w = Y tile position
-  SplitUDiv(a, 2, dxbc::Dest::R(0, 0b1100), dxbc::Dest::R(0, 0b0011), dxbc::Src::VThreadID(0b01000100),
-           dxbc::Src::LU(tile_width, tile_height, tile_width, tile_height));
+  if (optimizations_.shaders) {
+    SplitUDivByConstants(a, 2, dxbc::Dest::R(0, 0b1100), dxbc::Dest::R(0, 0b0011),
+                         dxbc::Src::VThreadID(0b01000100), tile_width, tile_height);
+  } else {
+    SplitUDiv(a, 2, dxbc::Dest::R(0, 0b1100), dxbc::Dest::R(0, 0b0011),
+              dxbc::Src::VThreadID(0b01000100),
+              dxbc::Src::LU(tile_width, tile_height, tile_width, tile_height));
+  }
 
   // Extract the dump rectangle tile row pitch to r1.x.
   // r0.x = X sample position within the tile
@@ -2478,6 +2534,11 @@ void D3D11RenderTargetCache::BuildDumpShader(DumpPipelineKey key) {
   // r1.x = free
   a.OpIAdd(dxbc::Dest::R(0, 0b1000), dxbc::Src::R(0, dxbc::Src::kWWWW),
            -dxbc::Src::R(1, dxbc::Src::kXXXX));
+  // If the source goes beyond the end of the EDRAM, and the dumped range begins after the
+  // wraparound, the index is negative. Unlike in the Direct3D 12 render target cache, where the
+  // source would be sampled out of bounds in this case.
+  a.OpAnd(dxbc::Dest::R(0, 0b1000), dxbc::Src::R(0, dxbc::Src::kWWWW),
+          dxbc::Src::LU(xenos::kEdramTileCount - 1));
   // Get the source texture pitch in tiles to r1.x.
   // r0.x = X sample position within the tile
   // r0.y = Y sample position within the tile
@@ -2493,7 +2554,8 @@ void D3D11RenderTargetCache::BuildDumpShader(DumpPipelineKey key) {
   // r0.z = sample offset in the EDRAM
   // r0.w = X tile index within the tile row in the source texture
   // r1.x = Y tile row index within the source texture
-  SplitUDiv(a, 2, dxbc::Dest::R(1, 0b0001), dxbc::Dest::R(0, 0b1000), dxbc::Src::R(0, dxbc::Src::kWWWW),
+  (optimizations_.shaders ? SplitUDivByVariable : SplitUDiv)(
+      a, 2, dxbc::Dest::R(1, 0b0001), dxbc::Dest::R(0, 0b1000), dxbc::Src::R(0, dxbc::Src::kWWWW),
            dxbc::Src::R(1, dxbc::Src::kXXXX));
   // Add the source texture tile X offset to the source texture sample X
   // coordinate.

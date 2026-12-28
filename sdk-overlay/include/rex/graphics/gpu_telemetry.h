@@ -35,10 +35,31 @@ namespace rex::graphics {
   X(kHostShaderCreationMicroseconds, "host_shader_creation_us")                   \
   X(kRenderTargetTransferDraws, "rt_transfer_draws")                              \
   X(kRenderTargetTransferTiles, "rt_transfer_tiles")                              \
-  /* Without stencil reference output: a pass for each stencil bit, and how many */ \
-  /* of them had any sample with the bit. */                                       \
+  /* Without stencil reference output: a pass for each stencil bit. How many of */ \
+  /* them had any sample with the bit is known only with detailed profiling. */    \
   X(kStencilPasses, "stencil_passes")                                             \
+  X(kStencilPassesAvoided, "stencil_passes_avoided")                              \
   X(kStencilPassesUsed, "stencil_passes_used")                                    \
+  /* The tracking of the EDRAM contents, in tiles of depth, stencil or color. What */ \
+  /* was requested gets copied, filled with a known value, or avoided because it */ \
+  /* was already there, was cleared, was overwritten, or was never needed. */       \
+  X(kEdramTilesRequested, "edram_tiles_requested")                                \
+  X(kEdramTilesDeferred, "edram_tiles_deferred")                                  \
+  X(kEdramTilesCopied, "edram_tiles_copied")                                      \
+  X(kEdramStencilTilesCopied, "edram_stencil_tiles_copied")                       \
+  X(kEdramTilesFilled, "edram_tiles_filled")                                      \
+  X(kEdramTilesReturned, "edram_tiles_returned")                                  \
+  X(kEdramTilesCleared, "edram_tiles_cleared")                                    \
+  X(kEdramTilesOverwritten, "edram_tiles_overwritten")                            \
+  X(kEdramTilesDead, "edram_tiles_dead")                                          \
+  X(kEdramMaterializations, "edram_transfer_batches")                             \
+  X(kDepthTransferDraws, "rt_depth_transfer_draws")                               \
+  X(kFillDraws, "rt_fill_draws")                                                  \
+  X(kFillWholeClears, "rt_fill_whole_clears")                                     \
+  X(kRenderTargetsCreated, "render_targets_created")                              \
+  X(kRenderTargetsDestroyed, "render_targets_destroyed")                          \
+  X(kResolveDumps, "resolve_dump_dispatches")                                     \
+  X(kResolveDumpsSkipped, "resolve_dumps_skipped")                                \
   X(kResolveCopies, "resolve_copies")                                             \
   X(kResolveClears, "resolve_clears")                                             \
   /* CPU to GPU, estimated from what's requested from the API - not measured */   \
@@ -74,6 +95,8 @@ namespace rex::graphics {
 
 // The last known value.
 #define REX_GPU_TELEMETRY_GAUGES(X)                                 \
+  X(kEdramTilesPending, "edram_tiles_pending")                      \
+  X(kEdramTilesPendingPeak, "edram_tiles_pending_peak")             \
   X(kTextureBytes, "texture_bytes")                                 \
   X(kTextureCount, "texture_count")                                 \
   X(kRenderTargetBytes, "render_target_bytes")                      \
@@ -113,6 +136,15 @@ class GpuTelemetry {
     kGpuTransfers,
     // From the EDRAM to the memory, with the transfers and the clears they need.
     kGpuResolves,
+    // Preparing the guest output for the presenter.
+    kGpuOutput,
+    // Within the above, measured only if detailed profiling is enabled.
+    kGpuPhaseFirstDetail,
+    kGpuColorTransfers = kGpuPhaseFirstDetail,
+    kGpuDepthTransfers,
+    kGpuStencilTransfers,
+    kGpuFills,
+    kGpuDumps,
     kGpuPhaseCount,
   };
   using GpuPhaseTimes = std::array<double, kGpuPhaseCount>;

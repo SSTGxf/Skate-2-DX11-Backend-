@@ -14,13 +14,18 @@
 #include <array>
 #include <cstdint>
 #include <cstddef>
+#include <memory>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
 #include <rex/assert.h>
 #include <rex/cvar.h>
+#include <rex/graphics/d3d11/edram_tracker.h>
+#include <rex/graphics/d3d11/optimizations.h>
 #include <rex/graphics/flags.h>
 #include <rex/graphics/pipeline/render_target/cache.h>
+#include <rex/graphics/pipeline/shader/interpreter.h>
 #include <rex/graphics/util/draw.h>
 #include <rex/graphics/xenos.h>
 #include <rex/memory.h>
@@ -47,10 +52,14 @@ class D3D11TextureCache;
 // - Resolve clears: host view clears when the whole host texture is cleared,
 //   otherwise rectangles, as Direct3D 11 has no depth clears with rectangles.
 //
+// With the optimizations enabled, EdramTracker decides when, and whether, the transfers are
+// done. Without them, they are done as soon as the owner changes, and nothing here depends on
+// the tracker.
+//
 // Threading: GPU commands thread only, on the immediate context. Everything
 // here that changes the context state calls
 // D3D11CommandProcessor::InvalidateGuestDrawState.
-class D3D11RenderTargetCache final : public RenderTargetCache {
+class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTracker::Executor {
  public:
   struct Statistics {
     uint64_t transfer_draws = 0;
@@ -59,6 +68,13 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
     uint64_t resolve_copies = 0;
     uint64_t resolve_clears = 0;
     uint64_t dump_dispatches = 0;
+    uint64_t dumps_skipped = 0;
+    uint64_t stencil_passes = 0;
+    uint64_t stencil_passes_avoided = 0;
+    uint64_t depth_transfer_draws = 0;
+    uint64_t fill_draws = 0;
+    uint64_t fill_whole_clears = 0;
+    uint64_t render_targets_destroyed = 0;
     uint64_t render_targets_created = 0;
     uint64_t render_target_bytes = 0;
   };
@@ -67,7 +83,9 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
                          uint32_t draw_resolution_scale_x, uint32_t draw_resolution_scale_y,
                          D3D11CommandProcessor& command_processor)
       : RenderTargetCache(register_file, memory, draw_resolution_scale_x, draw_resolution_scale_y),
-        command_processor_(command_processor) {}
+        command_processor_(command_processor),
+        memory_(memory),
+        coverage_interpreter_(register_file, memory) {}
   ~D3D11RenderTargetCache() override;
 
   bool Initialize();
@@ -79,6 +97,14 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
   // targets.
   bool Update(bool is_rasterization_done, reg::RB_DEPTHCONTROL normalized_depth_control,
               uint32_t normalized_color_mask, const Shader& vertex_shader) override;
+
+  // Must be called for every rasterized draw after a successful update, right before setting
+  // up the state for it, with everything that can fail done. Makes sure that the render
+  // targets have the contents the draw needs. The viewport and the scissor are in host pixels.
+  void PrepareDraw(const draw_util::ViewportInfo& viewport, const draw_util::Scissor& scissor,
+                   reg::RB_DEPTHCONTROL normalized_depth_control, uint32_t normalized_color_mask,
+                   const Shader& vertex_shader, const Shader* pixel_shader,
+                   D3D11SharedMemory& shared_memory);
 
   // Performs the resolve to the shared memory according to the current register
   // values, and also clears the render targets if needed.
@@ -105,6 +131,10 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
   }
 
   const Statistics& statistics() const { return statistics_; }
+  const Optimizations& optimizations() const { return optimizations_; }
+  // Null if not used.
+  const EdramTracker* tracker() const { return tracker_.get(); }
+  void BeginFrame() override;
   uint64_t GetEdramBufferBytes() const {
     return uint64_t(xenos::kEdramSizeBytes) * draw_resolution_scale_x() * draw_resolution_scale_y();
   }
@@ -166,6 +196,11 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
     uint32_t width_ = 0;
     uint32_t height_ = 0;
     uint32_t temporary_sort_index_ = 0;
+    EdramTracker::Target tracked_ = EdramTracker::kNone;
+    uint64_t bytes_ = 0;
+    uint64_t last_used_frame_ = 0;
+    // Changed whenever the contents may be.
+    uint64_t content_serial_ = 0;
   };
 
   enum TransferCBVRegister : uint32_t {
@@ -335,6 +370,11 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
   struct TransferInvocation {
     Transfer transfer;
     TransferShaderKey shader_key;
+    // For stencil bits, the passes to do. With stencil reference output, for depth, zero if
+    // only the depth is needed.
+    uint8_t stencil_bits = UINT8_MAX;
+    // For depth, whether only the stencil is needed, with stencil reference output.
+    bool is_stencil_only = false;
     TransferInvocation(const Transfer& transfer, const TransferShaderKey& shader_key)
         : transfer(transfer), shader_key(shader_key) {}
     bool operator<(const TransferInvocation& other_invocation) const {
@@ -359,10 +399,18 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
       if (source_index != other_source_index) {
         return source_index < other_source_index;
       }
+      if (stencil_bits != other_invocation.stencil_bits) {
+        return stencil_bits < other_invocation.stencil_bits;
+      }
+      if (is_stencil_only != other_invocation.is_stencil_only) {
+        return is_stencil_only;
+      }
       return transfer.start_tiles < other_invocation.transfer.start_tiles;
     }
     bool CanBeMergedIntoOneDraw(const TransferInvocation& other_invocation) const {
       return shader_key == other_invocation.shader_key &&
+             stencil_bits == other_invocation.stencil_bits &&
+             is_stencil_only == other_invocation.is_stencil_only &&
              transfer.AreSourcesSame(other_invocation.transfer);
     }
   };
@@ -476,7 +524,26 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
       uint32_t render_target_count, RenderTarget* const* render_targets,
       const std::vector<Transfer>* render_target_transfers,
       const uint64_t* render_target_resolve_clear_values = nullptr,
-      const Transfer::Rectangle* resolve_clear_rectangle = nullptr);
+      const Transfer::Rectangle* resolve_clear_rectangle = nullptr, bool depth_only = false);
+  void BindTransferDestination(D3D11RenderTarget& dest);
+  // Sorts and draws current_transfer_invocations_.
+  void DrawTransferInvocations(D3D11RenderTarget& dest,
+                               const Transfer::Rectangle* resolve_clear_rectangle);
+  // Fills the rectangles in rectangle_vertices_, or everything.
+  void Fill(D3D11RenderTarget& render_target, uint64_t clear_value, uint8_t aspects,
+            bool is_whole);
+
+  // The interface to the tracker.
+  void CopyTiles(EdramTracker::Target dest, const std::vector<EdramTracker::Run>& runs) override;
+  void FillTiles(EdramTracker::Target dest, const std::vector<EdramTracker::Run>& runs) override;
+  // Adds the parts of the range before and after the base of the render target.
+  template <typename F>
+  static void ForEachRunPart(RenderTargetKey key, const EdramTracker::Run& run, F&& function);
+  // Tells the tracker about what the common code has changed.
+  void UpdateTrackedOwners();
+  bool ResolveClearTracked(const draw_util::ResolveInfo& resolve_info);
+  void DestroyUnusedRenderTargetsIfNeeded();
+  bool IsTracing() const { return is_tracing_; }
   void StoreHostDepth(D3D11RenderTarget& render_target, const std::vector<Transfer>& transfers,
                       const Transfer::Rectangle* resolve_clear_rectangle);
   void ResolveClear(D3D11RenderTarget& render_target, uint64_t clear_value,
@@ -502,6 +569,23 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
   D3D11CommandProcessor& command_processor_;
 
   Statistics statistics_;
+
+  Optimizations optimizations_;
+  std::unique_ptr<EdramTracker> tracker_;
+  std::vector<D3D11RenderTarget*> tracked_render_targets_;
+  uint64_t tracked_ownership_change_count_ = 0;
+  const memory::Memory& memory_;
+  ShaderInterpreter coverage_interpreter_;
+  uint64_t frame_ = 0;
+  uint32_t trace_frames_remaining_ = 0;
+  bool is_tracing_ = false;
+  const char* trace_reason_ = "";
+  // What edram_buffer_ has from the previous dumps.
+  struct DumpedTile {
+    const RenderTarget* render_target = nullptr;
+    uint64_t content_serial = 0;
+  };
+  std::array<DumpedTile, xenos::kEdramTileCount> dumped_tiles_{};
 
   bool use_stencil_reference_output_ = false;
   bool gamma_render_target_as_unorm16_ = false;
@@ -549,6 +633,9 @@ class D3D11RenderTargetCache final : public RenderTargetCache {
   Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depth_disabled_state_;
   // Depth from the shader, also stencil if SV_StencilRef is used.
   Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depth_transfer_state_;
+  // Only the depth, or only the stencil, with SV_StencilRef used.
+  Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depth_only_transfer_state_;
+  Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depth_only_fill_state_;
   Microsoft::WRL::ComPtr<ID3D11DepthStencilState> stencil_bit_states_[8];
   Microsoft::WRL::ComPtr<ID3D11DepthStencilState> stencil_clear_state_;
   Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depth_stencil_clear_state_;

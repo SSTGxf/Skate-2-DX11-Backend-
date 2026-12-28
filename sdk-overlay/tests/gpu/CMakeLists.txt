@@ -14,6 +14,7 @@ if(REXGLUE_USE_D3D11)
         d3d11_unit_test.cpp
         ${PROJECT_SOURCE_DIR}/src/graphics/d3d11/dxbc_shader_model_5_0.cpp
         ${PROJECT_SOURCE_DIR}/src/graphics/d3d11/dxbc_util.cpp
+        ${PROJECT_SOURCE_DIR}/src/graphics/d3d11/edram_tracker.cpp
         ${PROJECT_SOURCE_DIR}/src/graphics/d3d11/scaled_resolve_memory.cpp
         ${PROJECT_SOURCE_DIR}/src/graphics/d3d11/shader_storage.cpp
         ${PROJECT_SOURCE_DIR}/src/graphics/gpu_telemetry.cpp

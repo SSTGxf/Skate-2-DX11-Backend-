@@ -37,6 +37,11 @@
 
 REXCVAR_DECLARE(bool, clear_memory_page_state);
 
+// The commit, defined by the build of the title's repository.
+#ifndef REX_GPU_BUILD
+#define REX_GPU_BUILD "local"
+#endif
+
 REXCVAR_DEFINE_INT32(d3d11_viewport_fit_targets, -1, "GPU/D3D11",
                      "Bound the host viewport by the bound render targets' size (-1: on "
                      "Intel GPUs only, whose driver shrinks what a larger viewport draws; 0: "
@@ -53,6 +58,11 @@ REXCVAR_DEFINE_BOOL(d3d11_present_idleclean_sync, false, "GPU/D3D11",
                     "Await the rendering of the last closed guest frame for WAIT_UNTIL 3D "
                     "idle-clean between guest frames, like d3d12_present_idleclean_sync")
     .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+REXCVAR_DEFINE_BOOL(d3d11_gpu_profiling, false, "GPU/D3D11",
+                    "If recording statistics, also measure the GPU time of each kind of transfers and "
+                    "of the dispatches, and check which stencil passes had an effect. Takes some GPU "
+                    "time itself")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(d3d11_memory_budget_mb, 0, "GPU/D3D11",
                      "Video memory to assume to be available, for evicting textures not used "
                      "recently (0 for what the adapter has). Can be used to simulate a GPU with "
@@ -382,9 +392,13 @@ void D3D11CommandProcessor::BeginFrameIfNeeded() {
   primitive_processor_->BeginFrame();
 }
 
-bool D3D11CommandProcessor::BeginGpuPhase(GpuTelemetry::GpuPhase phase) {
-  if (!frame_timestamps_open_ || gpu_phase_open_) {
-    return false;
+size_t D3D11CommandProcessor::BeginGpuPhase(GpuTelemetry::GpuPhase phase) {
+  if (!frame_timestamps_open_) {
+    return SIZE_MAX;
+  }
+  bool is_detail = phase >= GpuTelemetry::kGpuPhaseFirstDetail;
+  if (is_detail ? (!REXCVAR_GET(d3d11_gpu_profiling) || gpu_detail_phase_open_) : gpu_phase_open_) {
+    return SIZE_MAX;
   }
   FrameTimestamps& timestamps = frame_timestamps_[frame_timestamps_index_];
   if (timestamps.phase_count >= timestamps.phases.size()) {
@@ -392,18 +406,18 @@ bool D3D11CommandProcessor::BeginGpuPhase(GpuTelemetry::GpuPhase phase) {
     D3D11_QUERY_DESC timestamp_desc = {D3D11_QUERY_TIMESTAMP, 0};
     if (FAILED(GetDevice()->CreateQuery(&timestamp_desc, &new_phase.begin)) ||
         FAILED(GetDevice()->CreateQuery(&timestamp_desc, &new_phase.end))) {
-      return false;
+      return SIZE_MAX;
     }
     timestamps.phases.push_back(std::move(new_phase));
   }
   timestamps.phases[timestamps.phase_count].phase = phase;
   GetContext()->End(timestamps.phases[timestamps.phase_count].begin.Get());
-  gpu_phase_open_ = true;
-  return true;
+  (is_detail ? gpu_detail_phase_open_ : gpu_phase_open_) = true;
+  return timestamps.phase_count++;
 }
 
 ID3D11Query* D3D11CommandProcessor::BeginStencilPassQuery() {
-  if (!frame_timestamps_open_) {
+  if (!frame_timestamps_open_ || !REXCVAR_GET(d3d11_gpu_profiling)) {
     return nullptr;
   }
   FrameTimestamps& timestamps = frame_timestamps_[frame_timestamps_index_];
@@ -418,18 +432,18 @@ ID3D11Query* D3D11CommandProcessor::BeginStencilPassQuery() {
   }
   ID3D11Query* query = timestamps.stencil_passes[timestamps.stencil_pass_count++].Get();
   GetContext()->Begin(query);
-  telemetry_.Add(GpuTelemetry::kStencilPasses);
   return query;
 }
 
-void D3D11CommandProcessor::EndGpuPhase() {
-  gpu_phase_open_ = false;
+void D3D11CommandProcessor::EndGpuPhase(size_t index) {
   if (!frame_timestamps_open_) {
+    gpu_phase_open_ = gpu_detail_phase_open_ = false;
     return;
   }
-  FrameTimestamps& timestamps = frame_timestamps_[frame_timestamps_index_];
-  GetContext()->End(timestamps.phases[timestamps.phase_count].end.Get());
-  ++timestamps.phase_count;
+  FrameTimestamps::Phase& phase = frame_timestamps_[frame_timestamps_index_].phases[index];
+  (phase.phase >= GpuTelemetry::kGpuPhaseFirstDetail ? gpu_detail_phase_open_ : gpu_phase_open_) =
+      false;
+  GetContext()->End(phase.end.Get());
 }
 
 void D3D11CommandProcessor::EndFrame() {
@@ -621,6 +635,9 @@ bool D3D11CommandProcessor::SetupContext() {
        fmt::format("{}x{}", draw_resolution_scale_x, draw_resolution_scale_y)},
       {"native_2x_msaa", render_target_cache_->msaa_2x_supported() ? "true" : "false"},
       {"memory_budget_mb", fmt::format("{}", REXCVAR_GET(d3d11_memory_budget_mb))},
+      {"optimizations", render_target_cache_->optimizations().ToString()},
+      {"detailed_gpu_profiling", REXCVAR_GET(d3d11_gpu_profiling) ? "true" : "false"},
+      {"build", REX_GPU_BUILD},
       {"stencil_transfer_scan",
        rex::cvar::Query<bool>("d3d11_stencil_transfer_scan") ? "true" : "false"},
       {"present_idleclean_sync", present_idle_clean_sync_enabled_ ? "true" : "false"},
@@ -1380,7 +1397,41 @@ void D3D11CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
   telemetry_.Add(GpuTelemetry::kResolveClears,
                  render_target_statistics.resolve_clears -
                      telemetry_render_target_statistics_.resolve_clears);
+  auto add_statistic = [&](GpuTelemetry::Counter counter,
+                           uint64_t D3D11RenderTargetCache::Statistics::*member) {
+    telemetry_.Add(counter,
+                   render_target_statistics.*member - telemetry_render_target_statistics_.*member);
+  };
+  add_statistic(GpuTelemetry::kStencilPasses, &D3D11RenderTargetCache::Statistics::stencil_passes);
+  add_statistic(GpuTelemetry::kStencilPassesAvoided, &D3D11RenderTargetCache::Statistics::stencil_passes_avoided);
+  add_statistic(GpuTelemetry::kDepthTransferDraws, &D3D11RenderTargetCache::Statistics::depth_transfer_draws);
+  add_statistic(GpuTelemetry::kFillDraws, &D3D11RenderTargetCache::Statistics::fill_draws);
+  add_statistic(GpuTelemetry::kFillWholeClears, &D3D11RenderTargetCache::Statistics::fill_whole_clears);
+  add_statistic(GpuTelemetry::kRenderTargetsCreated, &D3D11RenderTargetCache::Statistics::render_targets_created);
+  add_statistic(GpuTelemetry::kRenderTargetsDestroyed, &D3D11RenderTargetCache::Statistics::render_targets_destroyed);
+  add_statistic(GpuTelemetry::kResolveDumps, &D3D11RenderTargetCache::Statistics::dump_dispatches);
+  add_statistic(GpuTelemetry::kResolveDumpsSkipped, &D3D11RenderTargetCache::Statistics::dumps_skipped);
   telemetry_render_target_statistics_ = render_target_statistics;
+  if (const EdramTracker* tracker = render_target_cache_->tracker()) {
+    const EdramTracker::Statistics& tracker_statistics = tracker->statistics();
+    auto add_tracker_statistic = [&](GpuTelemetry::Counter counter,
+                                     uint64_t EdramTracker::Statistics::*member) {
+      telemetry_.Add(counter, tracker_statistics.*member - telemetry_tracker_statistics_.*member);
+    };
+    add_tracker_statistic(GpuTelemetry::kEdramTilesRequested, &EdramTracker::Statistics::requested_tiles);
+    add_tracker_statistic(GpuTelemetry::kEdramTilesDeferred, &EdramTracker::Statistics::deferred_tiles);
+    add_tracker_statistic(GpuTelemetry::kEdramTilesCopied, &EdramTracker::Statistics::copied_tiles);
+    add_tracker_statistic(GpuTelemetry::kEdramStencilTilesCopied, &EdramTracker::Statistics::copied_stencil_tiles);
+    add_tracker_statistic(GpuTelemetry::kEdramTilesFilled, &EdramTracker::Statistics::filled_tiles);
+    add_tracker_statistic(GpuTelemetry::kEdramTilesReturned, &EdramTracker::Statistics::returned_tiles);
+    add_tracker_statistic(GpuTelemetry::kEdramTilesCleared, &EdramTracker::Statistics::cleared_tiles);
+    add_tracker_statistic(GpuTelemetry::kEdramTilesOverwritten, &EdramTracker::Statistics::overwritten_tiles);
+    add_tracker_statistic(GpuTelemetry::kEdramTilesDead, &EdramTracker::Statistics::dead_tiles);
+    add_tracker_statistic(GpuTelemetry::kEdramMaterializations, &EdramTracker::Statistics::materializations);
+    telemetry_.Set(GpuTelemetry::kEdramTilesPending, tracker_statistics.pending_tiles);
+    telemetry_.Set(GpuTelemetry::kEdramTilesPendingPeak, tracker_statistics.peak_pending_tiles);
+    telemetry_tracker_statistics_ = tracker_statistics;
+  }
   // End the frame even if nothing was presented, to free per-frame resources.
   EndFrame();
   auto& d3d11_presenter = static_cast<ui::d3d11::D3D11Presenter&>(*presenter);
@@ -2105,6 +2156,13 @@ bool D3D11CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
         return false;
       }
     }
+  }
+
+  if (is_rasterization_done) {
+    // May perform draws.
+    render_target_cache_->PrepareDraw(viewport_info, scissor, normalized_depth_control,
+                                      normalized_color_mask, *vertex_shader, pixel_shader,
+                                      *shared_memory_);
   }
 
   ID3D11UnorderedAccessView* memexport_pixel_uav = nullptr;
