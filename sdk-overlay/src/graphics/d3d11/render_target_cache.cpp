@@ -31,8 +31,7 @@
 #include <rex/logging.h>
 #include <rex/math.h>
 
-// Off by default: on the GeForce GTX 570 (driver 388.13) it made the transfers slower, not
-// faster, and the GPU hung in both runs with it.
+// Off by default: on the GeForce GTX 570 it made the transfers slower, not faster.
 REXCVAR_DEFINE_BOOL(d3d11_stencil_transfer_scan, false, "GPU/D3D11",
                     "Experimental. Without stencil reference output, find out which stencil bits are "
                     "used before transferring stencil between render targets, to skip the passes of "

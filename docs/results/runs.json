@@ -166,7 +166,7 @@
     "second": "40",
     "name": "20261227-1755-dx11-40",
     "build": "906cfb4",
-    "note": "**GPU hang** after 20 s, overclocked. Never left the menus. Stencil scan on",
+    "note": "**GPU hang** after 20 s, driver 388.13, reported as overclocked. Never left the menus. Stencil scan on",
     "average_fps": 17.018,
     "low_1_percent_fps": 8.199,
     "failed_draws": 0
@@ -182,9 +182,40 @@
     "second": "38",
     "name": "20261227-1756-dx11",
     "build": "906cfb4",
-    "note": "**GPU hang** after 16 s, overclocked. Never left the menus. Stencil scan on",
+    "note": "**GPU hang** after 16 s, driver 388.13, reported as overclocked. Never left the menus. Stencil scan on",
     "average_fps": 24.233,
     "low_1_percent_fps": 9.576,
     "failed_draws": 0
+  },
+  {
+    "date": "2026-12-27 17:57",
+    "gpu": "NVIDIA GeForce GTX 570",
+    "api": "DX11",
+    "mode": "unlimited",
+    "scale": "1",
+    "clean_exit": false,
+    "gpu_errors": 30,
+    "second": "15",
+    "name": "20261227-1757-dx11",
+    "build": "906cfb4",
+    "note": "**GPU hang** after 3 s, driver 388.13, reported as overclocked. Stencil scan on"
+  },
+  {
+    "date": "2026-12-27 18:02",
+    "gpu": "NVIDIA GeForce GTX 570",
+    "api": "DX11",
+    "mode": "unlimited",
+    "scale": "1",
+    "clean_exit": true,
+    "gpu_errors": 0,
+    "second": "53",
+    "name": "20261227-1802-dx11",
+    "build": "906cfb4",
+    "note": "No hang, driver 391.35. Stencil scan on, which makes it slower. 45 of 67 ms are transfers between render targets",
+    "average_fps": 14.518,
+    "low_1_percent_fps": 5.713,
+    "failed_draws": 0,
+    "gameplay_fps": 13.819268673968729,
+    "gameplay_low_1_percent_fps": 4.930695378434568
   }
 ]

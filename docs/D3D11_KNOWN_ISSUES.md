@@ -22,8 +22,8 @@ The runs themselves are in the [README](../README.md#direct3d-11-test-results).
 | 2 to 3 FPS | Fixed: the presentation blocked the rendering |
 | 30 FPS in gameplay on the RX 5700 XT | Improved to about 50 at 2x, with dips to 46 in a busy area. The limit is the CPU time of about 5,000 draws per frame. Being worked on |
 | Pauses when loading or entering a new area | Fewer, not gone. The shader cache was cleared on every change of resolution scale, which is fixed |
-| 16 FPS on the GTX 570 | Being worked on. Moving data between render targets that share EDRAM takes about 70% of the GPU time (54 of 77 ms in a menu). A first attempt to skip unneeded stencil passes made the same menu slower (78 ms per frame instead of 65), so it's off by default |
-| The GTX 570 hangs after 15 to 20 seconds (`0x887A0006`) | Happened in both runs of build 906cfb4, on an overclocked card. Either the overclock or the stencil scan of that build. The scan is now off. Not tested at stock clocks yet |
+| 16 FPS on the GTX 570 | Being worked on. Moving data between render targets that share EDRAM takes about two thirds of the GPU time (45 of 67 ms on average). A first attempt to skip unneeded stencil passes made the same menu slower (79 ms per frame instead of 65), so it's off by default |
+| The GTX 570 hangs (`0x887A0006`) | Three runs in a row hung within 3 to 20 seconds, with driver 388.13 on a card reported as overclocked. The next one, with driver 391.35 and the same build, ran for 130 seconds without a problem. So it's likely the overclock or the older driver, not the backend. An earlier build ran for 150 seconds with 388.13 |
 
 ## Unsupported
 
@@ -47,7 +47,7 @@ If a scene uses one of these, it shows in the log. Whether Skate 2 does isn't kn
 
 Fermi has feature level 11_0 and shader model 5.0, and the backend uses nothing more by default. These are the open risks:
 
-1. **512 MB buffer.** Guest memory is mirrored in one 512 MB buffer. Direct3D 11 only guarantees the larger of 128 MB and a quarter of video memory, which is 320 MB for this card. The driver does allow it on the tested GTX 570 (Windows 11, driver 388.13). Others may not, and then the backend reports an error at startup.
+1. **512 MB buffer.** Guest memory is mirrored in one 512 MB buffer. Direct3D 11 only guarantees the larger of 128 MB and a quarter of video memory, which is 320 MB for this card. The driver does allow it on the tested GTX 570 (Windows 11, drivers 388.13 and 391.35). Others may not, and then the backend reports an error at startup.
 2. **Memory.** That buffer is 40% of the 1280 MB. 1× scale is the realistic target. `d3d11_memory_budget_mb` is for trying it on another GPU, but it only limits textures: it doesn't make allocations fail as a full card would.
 3. **Drivers.** The last ones for this card are from 2018, and it isn't supported by Windows 11 drivers.
 4. **Speed.** Stencil transfers take eight passes, and vertex shader export runs as compute.
