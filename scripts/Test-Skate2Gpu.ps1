@@ -7,6 +7,8 @@ param(
     [switch]$Warp,
     # Index of the adapter if there's more than one.
     [ValidateRange(-1, 32)][int]$Adapter = -1,
+    # Or a part of its name, such as 'GTX 570'.
+    [ValidatePattern('^[A-Za-z0-9 ()-]*$')][string]$AdapterName,
     # GPUs without Direct3D 12 feature level 11_0 support, such as the GeForce GTX 570 on some drivers.
     [switch]$SkipD3D12,
     [ValidateSet(1, 2, 3)][int[]]$Scales = @(1, 2)
@@ -22,6 +24,7 @@ $rows = [Collections.Generic.List[object]]::new()
 
 function Invoke-Test([string]$Name, [string]$Program, [string[]]$Arguments, [bool]$Required = $true) {
     $log = Join-Path $ReportDirectory "$Name.txt"
+    if ($AdapterName -and $Arguments -contains '--test_backend=d3d11' -and $Arguments -notcontains '--d3d11_adapter=31') { $Arguments += "--d3d11_adapter_name=$AdapterName" }
     $process = [Diagnostics.Process]::new()
     $process.StartInfo.FileName = Join-Path $BinaryDirectory $Program
     $process.StartInfo.Arguments = ($Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
@@ -63,6 +66,11 @@ foreach ($scale in $Scales) {
     Invoke-Test "d3d11-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @("--test_output=out-d3d11-${scale}x", "--gpu_telemetry_json=d3d11-${scale}x.json"))
     Invoke-Test "d3d11-stencil-scan-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_stencil_transfer_scan=true', '--test_filter=depth'))
     Invoke-Test "d3d11-max-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_feature_level=max'))
+    # The optimizations must not change a single bit, except where a scene allows it.
+    Invoke-Test "d3d11-optimized-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_optimizations=all', "--test_output=out-d3d11-optimized-${scale}x"))
+    Invoke-Test "compare-optimized-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d11-${scale}x,out-d3d11-optimized-${scale}x")
+    Invoke-Test "d3d11-max-optimized-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_feature_level=max', '--d3d11_optimizations=all', "--test_output=out-d3d11-max-optimized-${scale}x"))
+    Invoke-Test "compare-max-optimized-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d11-${scale}x,out-d3d11-max-optimized-${scale}x")
     # Tiled resources, which Direct3D 12 uses for scaling, don't work in WARP on Windows Server
     # 2022, and rasterizer ordered views are too slow there.
     if (-not $SkipD3D12 -and -not ($Warp -and $scale -gt 1)) {
@@ -71,15 +79,27 @@ foreach ($scale in $Scales) {
         if ($Warp) { $d3d12 += '--d3d12_tiled_shared_memory=false' }
         Invoke-Test "d3d12-rtv-${scale}x" 'gpu_backend_test.exe' ($d3d12 + @('--render_target_path_d3d12=rtv', "--test_output=out-d3d12-rtv-${scale}x")) $false
         if (-not $Warp) { Invoke-Test "d3d12-rov-${scale}x" 'gpu_backend_test.exe' ($d3d12 + @('--render_target_path_d3d12=rov', "--test_output=out-d3d12-rov-${scale}x")) $false }
-        Invoke-Test "compare-rtv-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rtv-${scale}x,out-d3d11-${scale}x")
+        Invoke-Test "compare-rtv-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rtv-${scale}x,out-d3d11-${scale}x", '--test_compare_backends=true')
+        Invoke-Test "compare-rtv-optimized-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rtv-${scale}x,out-d3d11-optimized-${scale}x", '--test_compare_backends=true')
         # The two paths of Direct3D 12 themselves have differences, such as in blending precision.
-        if (-not $Warp) { Invoke-Test "compare-rov-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rov-${scale}x,out-d3d11-${scale}x") $false }
+        if (-not $Warp) { Invoke-Test "compare-rov-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rov-${scale}x,out-d3d11-${scale}x", '--test_compare_backends=true') $false }
+    }
+}
+# Each optimization alone, and everything without it, where the EDRAM contents change the owner.
+Invoke-Test 'd3d11-edram' 'gpu_backend_test.exe' (@("--d3d11_adapter=$adapterIndex") + @('--test_backend=d3d11', '--test_filter=edram', '--test_output=out-edram'))
+foreach ($name in 'clear', 'overwrite', 'lazy', 'stencil', 'known', 'batching', 'extent', 'resolve', 'shaders', 'memory') {
+    foreach ($set in $name, "all,-$name") {
+        $id = $set -replace ',-', '-without-'
+        Invoke-Test "d3d11-edram-$id" 'gpu_backend_test.exe' (@("--d3d11_adapter=$adapterIndex") + @('--test_backend=d3d11', '--test_filter=edram', "--d3d11_optimizations=$set", '--test_output=out-edram-set'))
+        Invoke-Test "compare-edram-$id" 'gpu_backend_test.exe' @('--test_filter=edram', '--test_compare=out-edram,out-edram-set')
+        Remove-Item -Path (Join-Path $ReportDirectory 'out-edram-set') -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 # The debug layer finds invalid usage that a driver may tolerate. It's an optional feature of Windows.
-foreach ($scale in $Scales) {
-    $name = "d3d11-debug-${scale}x"
-    Invoke-Test $name 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_debug=true', "--draw_resolution_scale_x=$scale", "--draw_resolution_scale_y=$scale")
+foreach ($configuration in @($Scales | ForEach-Object { @{ Scale = $_; Optimizations = 'none'; Suffix = '' } }) + @(@{ Scale = $Scales[0]; Optimizations = 'all'; Suffix = '-optimized' })) {
+    $scale = $configuration.Scale
+    $name = "d3d11-debug-${scale}x$($configuration.Suffix)"
+    Invoke-Test $name 'gpu_backend_test.exe' @("--d3d11_optimizations=$($configuration.Optimizations)", '--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_debug=true', "--draw_resolution_scale_x=$scale", "--draw_resolution_scale_y=$scale")
     $debugLog = @(Get-Content -LiteralPath (Join-Path $ReportDirectory "$name.log") -ErrorAction SilentlyContinue)
     if (@($debugLog | Where-Object { $_ -match 'device with the debug layer \(HRESULT' }).Count) { Write-Host 'INFO The debug layer is not installed.'; continue }
     $messages = @($debugLog | Where-Object { $_ -match 'Direct3D 11 debug layer: ' })
@@ -97,10 +117,10 @@ $storagePassed = $storage -and ($storage | ConvertFrom-Json).totals.shaders_tran
 $rows.Add([ordered]@{ Name = 'd3d11-storage-used'; Passed = [bool]$storagePassed; Required = $true })
 Write-Host ("{0} d3d11-storage-used" -f $(if ($storagePassed) { 'PASS' } else { 'FAIL' }))
 # With the least memory: everything not needed for a frame is evicted.
-Invoke-Test 'd3d11-memory-budget' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_memory_budget_mb=1')
+Invoke-Test 'd3d11-memory-budget' 'gpu_backend_test.exe' @('--d3d11_optimizations=all', '--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_memory_budget_mb=1')
 Invoke-Test 'd3d11-window' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=120')
 # Overlays draw from inside of Present, which must not affect what the game draws.
-Invoke-Test 'd3d11-overlay' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=40', '--test_overlay=true')
+Invoke-Test 'd3d11-overlay' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=40', '--test_overlay=true', '--d3d11_optimizations=all')
 # An adapter that doesn't exist must be an error, not a switch to another adapter or API.
 Invoke-Test 'd3d11-no-fallback' 'gpu_backend_test.exe' @('--test_backend=d3d11', '--d3d11_adapter=31') $false
 $noFallback = $rows[$rows.Count - 1]

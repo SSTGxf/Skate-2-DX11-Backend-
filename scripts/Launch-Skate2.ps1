@@ -20,6 +20,16 @@ param(
     [ValidateSet('11_0', 'max')][string]$FeatureLevel,
     # Direct3D 11 only. Video memory to assume, such as 1280 for a GeForce GTX 570. 0 for the actual size.
     [ValidateRange(0, 65536)][int]$MemoryBudgetMB,
+    # Direct3D 11 only. Part of the name of the GPU to use, such as 'GTX 570', instead of -Adapter.
+    [ValidatePattern('^[A-Za-z0-9 ()-]*$')][string]$AdapterName,
+    # Direct3D 11 only. all, none, or names such as lazy,stencil or all,-lazy. See docs/D3D11_OPTIMIZATIONS.md.
+    [ValidatePattern('^[a-z,-]*$')][string]$Optimizations,
+    # Direct3D 11 only, with -Telemetry. More detailed GPU times, which take some GPU time themselves.
+    [switch]$GpuProfiling,
+    # Direct3D 11 only. Log what's done with the EDRAM contents in this number of frames.
+    [ValidateRange(0, 100)][int]$TransferTrace = 0,
+    # Direct3D 11 only. For overlays that don't show otherwise. May corrupt the picture.
+    [switch]$OverlayCompatibility,
     # Direct3D 11 only. Direct3D debug layer (needs the Graphics Tools optional feature of Windows).
     [switch]$DebugLayer,
     # Write per-frame statistics (CSV) and a summary (JSON) of either API to logs\performance.
@@ -106,8 +116,21 @@ try {
         if ($FeatureLevel) { $arguments += "--d3d11_feature_level=$FeatureLevel" }
         if ($PSBoundParameters.ContainsKey('MemoryBudgetMB')) { $arguments += "--d3d11_memory_budget_mb=$MemoryBudgetMB" }
         if ($DebugLayer) { $arguments += '--d3d11_debug=true' }
-    } elseif ($FeatureLevel -or $DebugLayer -or $PSBoundParameters.ContainsKey('MemoryBudgetMB')) {
-        throw '-FeatureLevel, -MemoryBudgetMB and -DebugLayer need -Backend d3d11.'
+        if ($AdapterName) { $arguments += "--d3d11_adapter_name=$AdapterName" }
+        if ($Optimizations) {
+            # An older runtime would ignore this, and the run would be taken for an optimized one.
+            $library = Join-Path (Split-Path -Parent $executable) 'rexgpu-xenos.dll'
+            if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($library)).Contains('d3d11_optimizations')) {
+                throw 'The installed runtime is older than the optimizations. Run Install.cmd of the new package, then launch again.'
+            }
+            $arguments += "--d3d11_optimizations=$Optimizations"
+        }
+        if ($GpuProfiling) { $arguments += '--d3d11_gpu_profiling=true' }
+        if ($TransferTrace) { $arguments += "--d3d11_transfer_trace=$TransferTrace" }
+        if ($OverlayCompatibility) { $arguments += '--d3d11_present_separate_state=false' }
+    } elseif ($FeatureLevel -or $DebugLayer -or $PSBoundParameters.ContainsKey('MemoryBudgetMB') -or $AdapterName -or
+        $Optimizations -or $GpuProfiling -or $TransferTrace -or $OverlayCompatibility) {
+        throw 'These options need -Backend d3d11: -FeatureLevel, -MemoryBudgetMB, -DebugLayer, -AdapterName, -Optimizations, -GpuProfiling, -TransferTrace, -OverlayCompatibility.'
     }
     if ($Telemetry) {
         $telemetryRoot = Join-Path (Split-Path -Parent $executable) 'logs\performance'

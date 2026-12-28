@@ -42,6 +42,9 @@ jobs:
       - name: Test on WARP
         id: tests
         run: .\scripts\Test-Skate2Gpu.ps1 -BinaryDirectory tools\rexglue-sdk-source\out\win-amd64\Release -ReportDirectory reports\gpu -Warp
+      - name: Try the optimization search on WARP
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: .\scripts\Search-Skate2Optimizations.ps1 -BinaryDirectory tools\rexglue-sdk-source\out\win-amd64\Release -ReportDirectory reports\optimizations -Warp -Frames 10 -Repeat 1 -Candidates none, extent, lazy, all
       - name: Check launchers
         if: ${{ !cancelled() }}
         run: |
