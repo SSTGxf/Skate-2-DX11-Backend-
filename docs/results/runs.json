@@ -235,5 +235,39 @@
     "failed_draws": 0,
     "gameplay_fps": 48.44855228396293,
     "gameplay_low_1_percent_fps": 25.72316112355767
+  },
+  {
+    "date": "2026-12-27 22:22",
+    "gpu": "AMD Radeon RX 5700 XT",
+    "api": "DX11",
+    "mode": "unlimited",
+    "scale": "2",
+    "clean_exit": true,
+    "gpu_errors": 0,
+    "second": "51",
+    "name": "20261227-2222-dx11",
+    "build": "3e2a516",
+    "note": "v0.2.0 with the optimizations off, only 20 seconds",
+    "average_fps": 71.23,
+    "low_1_percent_fps": 15.394,
+    "failed_draws": 0
+  },
+  {
+    "date": "2026-12-27 22:23",
+    "gpu": "NVIDIA GeForce GTX 570",
+    "api": "DX11",
+    "mode": "unlimited",
+    "scale": "1",
+    "clean_exit": true,
+    "gpu_errors": 0,
+    "second": "17",
+    "name": "20261227-2223-dx11",
+    "build": "3e2a516",
+    "note": "v0.2.0 baseline, optimizations off. EDRAM transfers take 39 of 64 ms of the GPU time, 46,000 tiles per frame",
+    "average_fps": 15.235,
+    "low_1_percent_fps": 7.609,
+    "failed_draws": 0,
+    "gameplay_fps": 15.469759653858839,
+    "gameplay_low_1_percent_fps": 5.534496284738765
   }
 ]
