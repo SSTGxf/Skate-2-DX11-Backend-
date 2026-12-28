@@ -165,6 +165,7 @@ void D3D11CommandProcessor::InitializeShaderStorage(const std::filesystem::path&
                                                     uint32_t title_id, bool blocking) {
   CommandProcessor::InitializeShaderStorage(cache_root, title_id, blocking);
   pipeline_cache_->InitializeShaderStorage(cache_root, title_id);
+  render_target_cache_->InvalidateRenderTargetBindings();
 }
 
 void D3D11CommandProcessor::UnbindComputeResources(uint32_t srv_count, uint32_t uav_count,
@@ -552,6 +553,8 @@ bool D3D11CommandProcessor::SetupContext() {
 
   primitive_processor_ = std::make_unique<D3D11PrimitiveProcessor>(*register_file_, *memory_,
                                                                    *shared_memory_, *this);
+  shared_memory_->SetReadAheadEnabled(render_target_cache_->optimizations().readahead);
+
   if (!primitive_processor_->Initialize()) {
     REXGPU_ERROR("Failed to initialize the geometric primitive processor");
     return false;
@@ -584,6 +587,19 @@ bool D3D11CommandProcessor::SetupContext() {
       !cbuffer_bool_loop_.buffer || !cbuffer_fetch_.buffer) {
     REXGPU_ERROR("Failed to create the guest shader constant buffers");
     return false;
+  }
+  if (render_target_cache_->optimizations().cbuffers) {
+    D3D11_FEATURE_DATA_D3D11_OPTIONS options = {};
+    if (SUCCEEDED(device->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &options,
+                                              sizeof(options))) &&
+        options.ConstantBufferOffsetting && options.ConstantBufferPartialUpdate &&
+        options.MapNoOverwriteOnDynamicConstantBuffer &&
+        SUCCEEDED(GetContext()->QueryInterface(IID_PPV_ARGS(&context_1_)))) {
+      cbuffer_ring_ = CreateDynamicConstantBuffer(device, kConstantRingSize);
+      cbuffer_ring_position_ = 0;
+    }
+    REXGPU_INFO("Constant buffers: {}", cbuffer_ring_ ? "one buffer, bound partially"
+                                               : "separate buffers, partial binding not supported");
   }
   InvalidateAllConstantBuffers();
 
@@ -640,6 +656,11 @@ bool D3D11CommandProcessor::SetupContext() {
       {"build", REX_GPU_BUILD},
       {"stencil_transfer_scan",
        rex::cvar::Query<bool>("d3d11_stencil_transfer_scan") ? "true" : "false"},
+      // Upscaling of the finished image. The sizes and the times are in the frame statistics.
+      {"fsr", rex::cvar::Query<bool>("d3d11_fsr") ? "presentation" : "off"},
+      {"fsr_rcas", rex::cvar::Query<bool>("d3d11_fsr_rcas") ? "true" : "false"},
+      {"fsr_sharpness", fmt::format("{}", rex::cvar::Query<double>("d3d11_fsr_sharpness"))},
+      {"fsr_path", rex::cvar::Query<std::string>("d3d11_fsr_path")},
       {"present_idleclean_sync", present_idle_clean_sync_enabled_ ? "true" : "false"},
       {"readback_memexport",
        IsReadbackMemexportEnabled(REXCVAR_GET(d3d11_readback_memexport)) ? "true" : "false"},
@@ -792,6 +813,8 @@ void D3D11CommandProcessor::ShutdownContext() {
   gamma_ramp_buffer_.Reset();
 
   cbuffer_compute_ = {};
+  cbuffer_ring_.Reset();
+  context_1_.Reset();
   cbuffer_fetch_ = {};
   cbuffer_bool_loop_ = {};
   cbuffer_float_pixel_ = {};
@@ -1410,6 +1433,8 @@ void D3D11CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
   add_statistic(GpuTelemetry::kRenderTargetsCreated, &D3D11RenderTargetCache::Statistics::render_targets_created);
   add_statistic(GpuTelemetry::kRenderTargetsDestroyed, &D3D11RenderTargetCache::Statistics::render_targets_destroyed);
   add_statistic(GpuTelemetry::kResolveDumps, &D3D11RenderTargetCache::Statistics::dump_dispatches);
+  add_statistic(GpuTelemetry::kResolvesDirect, &D3D11RenderTargetCache::Statistics::resolves_direct);
+  add_statistic(GpuTelemetry::kResolvesRepeated, &D3D11RenderTargetCache::Statistics::resolves_repeated);
   add_statistic(GpuTelemetry::kResolveDumpsSkipped, &D3D11RenderTargetCache::Statistics::dumps_skipped);
   telemetry_render_target_statistics_ = render_target_statistics;
   if (const EdramTracker* tracker = render_target_cache_->tracker()) {
@@ -1442,6 +1467,14 @@ void D3D11CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
   telemetry_.Set(GpuTelemetry::kPresentsRepeated, present_statistics.repeated_guest_output);
   telemetry_.Set(GpuTelemetry::kGuestFramesReplaced, present_statistics.replaced_guest_output);
   telemetry_.Set(GpuTelemetry::kPresentLockedMicroseconds, present_statistics.locked_microseconds);
+  telemetry_.Set(GpuTelemetry::kInputWidth, present_statistics.input_width);
+  telemetry_.Set(GpuTelemetry::kInputHeight, present_statistics.input_height);
+  telemetry_.Set(GpuTelemetry::kOutputWidth, present_statistics.output_width);
+  telemetry_.Set(GpuTelemetry::kOutputHeight, present_statistics.output_height);
+  telemetry_.Set(GpuTelemetry::kFsrFrames, present_statistics.fsr.frames);
+  telemetry_.Set(GpuTelemetry::kFsrEasuMicroseconds, present_statistics.fsr.easu_nanoseconds / 1000);
+  telemetry_.Set(GpuTelemetry::kFsrRcasMicroseconds, present_statistics.fsr.rcas_nanoseconds / 1000);
+  telemetry_.Set(GpuTelemetry::kFsrBytes, present_statistics.fsr.memory_bytes);
   swap_timer.reset();
   telemetry_.EndFrame();
 }
@@ -1745,11 +1778,27 @@ bool D3D11CommandProcessor::UploadConstantBuffer(ConstantBuffer& cbuffer, const 
   }
   ID3D11DeviceContext* context = GetContext();
   D3D11_MAPPED_SUBRESOURCE mapped;
-  if (FAILED(context->Map(cbuffer.buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-    return false;
+  if (cbuffer_ring_ && &cbuffer != &cbuffer_compute_) {
+    const uint32_t ring_size = rex::align(std::max(size, 1u), kConstantRingAlignment);
+    assert_true(cbuffer_ring_position_ + ring_size <= kConstantRingSize);
+    if (FAILED(context->Map(cbuffer_ring_.Get(), 0,
+                            cbuffer_ring_position_ ? D3D11_MAP_WRITE_NO_OVERWRITE
+                                                   : D3D11_MAP_WRITE_DISCARD,
+                            0, &mapped))) {
+      return false;
+    }
+    std::memcpy(static_cast<uint8_t*>(mapped.pData) + cbuffer_ring_position_, data, size);
+    context->Unmap(cbuffer_ring_.Get(), 0);
+    cbuffer.ring_offset = cbuffer_ring_position_;
+    cbuffer.ring_size = ring_size;
+    cbuffer_ring_position_ += ring_size;
+  } else {
+    if (FAILED(context->Map(cbuffer.buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+      return false;
+    }
+    std::memcpy(mapped.pData, data, size);
+    context->Unmap(cbuffer.buffer.Get(), 0);
   }
-  std::memcpy(mapped.pData, data, size);
-  context->Unmap(cbuffer.buffer.Get(), 0);
   if (cbuffer.uploaded.size() < size) {
     cbuffer.uploaded.resize(size);
   }
@@ -1761,8 +1810,82 @@ bool D3D11CommandProcessor::UploadConstantBuffer(ConstantBuffer& cbuffer, const 
   return true;
 }
 
+void D3D11CommandProcessor::ReserveConstantRing() {
+  constexpr uint32_t kMaximumDrawSize =
+      ((uint32_t(sizeof(DxbcShaderTranslator::SystemConstants)) + kConstantRingAlignment - 1) &
+       ~(kConstantRingAlignment - 1)) +
+      2 * kFloatConstantBufferBytes +
+      ((kBoolLoopConstantsBytes + kConstantRingAlignment - 1) & ~(kConstantRingAlignment - 1)) +
+      ((kFetchConstantsBytes + kConstantRingAlignment - 1) & ~(kConstantRingAlignment - 1));
+  if (cbuffer_ring_position_ + kMaximumDrawSize <= kConstantRingSize) {
+    return;
+  }
+  // The next one discards the buffer, so what's there now won't be available anymore.
+  cbuffer_ring_position_ = 0;
+  for (ConstantBuffer* cbuffer : {&cbuffer_system_, &cbuffer_float_vertex_, &cbuffer_float_pixel_,
+                                  &cbuffer_bool_loop_, &cbuffer_fetch_}) {
+    cbuffer->up_to_date = false;
+    cbuffer->uploaded_size = 0;
+  }
+}
+
+void D3D11CommandProcessor::BindConstantRing(ConstantStage stage) {
+  const ConstantBuffer* const cbuffers[kCbufferCount] = {
+      &cbuffer_system_,
+      stage == kConstantStagePixel ? &cbuffer_float_pixel_ : &cbuffer_float_vertex_,
+      &cbuffer_bool_loop_, &cbuffer_fetch_};
+  std::array<uint32_t, kCbufferCount>& bound = cbuffer_ring_bound_[stage];
+  uint32_t first = kCbufferCount, last = 0;
+  ID3D11Buffer* buffers[kCbufferCount];
+  UINT offsets[kCbufferCount], sizes[kCbufferCount];
+  for (uint32_t i = 0; i < kCbufferCount; ++i) {
+    buffers[i] = cbuffer_ring_.Get();
+    // In constants, of 16 bytes.
+    offsets[i] = cbuffers[i]->ring_offset >> 4;
+    // Never empty.
+    sizes[i] = std::max(cbuffers[i]->ring_size, kConstantRingAlignment) >> 4;
+    // The offset is aligned, so there's a place for the size, which may be different at the same
+    // offset after starting from the beginning.
+    static_assert(kFloatConstantBufferBytes / kConstantRingAlignment < kConstantRingAlignment);
+    const uint32_t key =
+        cbuffers[i]->ring_offset | (cbuffers[i]->ring_size / kConstantRingAlignment);
+    if (bound[i] != key) {
+      bound[i] = key;
+      first = std::min(first, i);
+      last = i;
+    }
+  }
+  if (first >= kCbufferCount) {
+    return;
+  }
+  const UINT count = last - first + 1;
+  switch (stage) {
+    case kConstantStageVertex:
+      context_1_->VSSetConstantBuffers1(first, count, buffers, offsets + first, sizes + first);
+      break;
+    case kConstantStageHull:
+      context_1_->HSSetConstantBuffers1(first, count, buffers, offsets + first, sizes + first);
+      break;
+    case kConstantStageDomain:
+      context_1_->DSSetConstantBuffers1(first, count, buffers, offsets + first, sizes + first);
+      break;
+    case kConstantStageGeometry:
+      context_1_->GSSetConstantBuffers1(first, count, buffers, offsets + first, sizes + first);
+      break;
+    case kConstantStagePixel:
+      context_1_->PSSetConstantBuffers1(first, count, buffers, offsets + first, sizes + first);
+      break;
+    default:
+      context_1_->CSSetConstantBuffers1(first, count, buffers, offsets + first, sizes + first);
+      break;
+  }
+}
+
 bool D3D11CommandProcessor::UpdateConstantBuffers(const D3D11Shader* vertex_shader,
                                                   const D3D11Shader* pixel_shader) {
+  if (cbuffer_ring_) {
+    ReserveConstantRing();
+  }
   const RegisterFile& regs = *register_file_;
 
   // Float constants: the vertex and pixel shaders have their own packed
@@ -1858,7 +1981,8 @@ bool D3D11CommandProcessor::GatherShaderResources(const D3D11Shader* shader) {
 }
 
 bool D3D11CommandProcessor::UpdateBindings(const D3D11Shader* vertex_shader,
-                                           const D3D11Shader* pixel_shader, bool tessellated) {
+                                           const D3D11Shader* pixel_shader,
+                                           bool has_geometry_shader, bool tessellated) {
   if (!UpdateConstantBuffers(vertex_shader, pixel_shader)) {
     return false;
   }
@@ -1866,7 +1990,24 @@ bool D3D11CommandProcessor::UpdateBindings(const D3D11Shader* vertex_shader,
 
   // The buffers are dynamic (renamed on every discard), so the bindings stay
   // valid; rebind only after outside code changed the state.
-  if (!guest_draw_state_valid_) {
+  if (cbuffer_ring_) {
+    if (!guest_draw_state_valid_) {
+      for (std::array<uint32_t, kCbufferCount>& bound : cbuffer_ring_bound_) {
+        bound.fill(UINT32_MAX);
+      }
+    }
+    BindConstantRing(kConstantStageVertex);
+    if (tessellated) {
+      BindConstantRing(kConstantStageHull);
+      BindConstantRing(kConstantStageDomain);
+    }
+    if (has_geometry_shader) {
+      BindConstantRing(kConstantStageGeometry);
+    }
+    if (pixel_shader) {
+      BindConstantRing(kConstantStagePixel);
+    }
+  } else if (!guest_draw_state_valid_) {
     ID3D11Buffer* vertex_cbuffers[kCbufferCount] = {
         cbuffer_system_.buffer.Get(), cbuffer_float_vertex_.buffer.Get(),
         cbuffer_bool_loop_.buffer.Get(), cbuffer_fetch_.buffer.Get()};
@@ -2187,7 +2328,8 @@ bool D3D11CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
 
   if (is_rasterization_done) {
     ID3D11DeviceContext* context = GetContext();
-    if (!UpdateBindings(vertex_shader, pixel_shader, tessellated)) {
+    if (!UpdateBindings(vertex_shader, pixel_shader, pipeline->geometry_shader != nullptr,
+                        tessellated)) {
       telemetry_.Add(GpuTelemetry::kFailedDraws);
       return false;
     }
@@ -2247,6 +2389,11 @@ bool D3D11CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
     }
     guest_draw_state_valid_ = true;
 
+    std::optional<GpuTelemetry::ScopedNanosecondTimer> first_draw_timer;
+    if (!pipeline->is_drawn) {
+      pipeline->is_drawn = 1;
+      first_draw_timer.emplace(telemetry_, GpuTelemetry::kFirstDrawNanoseconds);
+    }
     if (primitive_processing_result.index_buffer_type ==
         PrimitiveProcessor::ProcessedIndexBufferType::kNone) {
       context->Draw(primitive_processing_result.host_draw_vertex_count, 0);
@@ -2267,6 +2414,7 @@ bool D3D11CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
       }
       context->DrawIndexed(primitive_processing_result.host_draw_vertex_count, 0, 0);
     }
+    first_draw_timer.reset();
     telemetry_.Add(GpuTelemetry::kDraws);
     telemetry_.Add(GpuTelemetry::kHostVertices, primitive_processing_result.host_draw_vertex_count);
     ++pending_draw_calls_;

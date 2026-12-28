@@ -2488,7 +2488,7 @@ void D3D11RenderTargetCache::BuildDumpShader(DumpPipelineKey key) {
   // r0.w = non-wrapped tile index in the EDRAM
   a.OpUMAd(dxbc::Dest::R(0, 0b0100), dxbc::Src::R(0, dxbc::Src::kYYYY), dxbc::Src::LU(tile_width),
            dxbc::Src::R(0, dxbc::Src::kZZZZ));
-  if (key.is_depth) {
+  if (key.swap_columns) {
     uint32_t tile_width_half = tile_width >> 1;
     // Get which 40-sample half within the tile is being processed to r1.x.
     // r0.x = X sample position within the tile

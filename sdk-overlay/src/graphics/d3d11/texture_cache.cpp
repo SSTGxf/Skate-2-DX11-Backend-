@@ -2172,11 +2172,19 @@ uint32_t D3D11TextureCache::GetMaxHostTextureDepthOrArraySize(
 }
 
 std::unique_ptr<TextureCache::Texture> D3D11TextureCache::CreateTexture(TextureKey key) {
+  GpuTelemetry& telemetry = impl_->command_processor.telemetry();
+  telemetry.Add(GpuTelemetry::kTexturesCreated);
+  GpuTelemetry::ScopedNanosecondTimer timer(telemetry, GpuTelemetry::kTextureCreationNanoseconds);
   return impl_->CreateTexture(key);
 }
 
 bool D3D11TextureCache::LoadTextureDataFromResidentMemoryImpl(Texture& texture, bool load_base,
                                                               bool load_mips) {
+  GpuTelemetry& telemetry = impl_->command_processor.telemetry();
+  telemetry.Add(GpuTelemetry::kTextureLoads);
+  GpuTelemetry::ScopedNanosecondTimer timer(telemetry, GpuTelemetry::kTextureLoadNanoseconds);
+  D3D11CommandProcessor::GpuPhaseScope gpu_phase(impl_->command_processor,
+                                                 GpuTelemetry::kGpuTextureLoads);
   return impl_->LoadFromResidentMemory(static_cast<Impl::D3D11Texture&>(texture), load_base,
                                        load_mips);
 }

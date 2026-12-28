@@ -14,6 +14,10 @@ FFmpeg and libmspack are statically linked into `rexruntime.dll`. The matching *
 
 The Microsoft Visual C++ runtime is a separately installed prerequisite. The player release does not redistribute Microsoft CRT DLLs or the compiler toolchain.
 
+## Direct3D 11 backend
+
+The Direct3D 11 test runtime also contains shaders compiled from [AMD FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR), commit a21ffb8f6c13233ba336352bdff293894c706575, under the [MIT license](packaging/d3d11/FidelityFX-FSR-LICENSE.txt).
+
 ## License scope
 
 Newly authored port code and documentation use the [MIT license](LICENSE). Dependencies and derived SDK patches retain their applicable upstream terms.

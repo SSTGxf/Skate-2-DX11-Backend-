@@ -191,8 +191,10 @@ void D3D11PipelineCache::InitializeShaderStorage(const std::filesystem::path& ca
       cache_root / "shaders" / "d3d11" /
       fmt::format("{:08X}-{:011X}.rxd11", title_id, configuration_key);
   std::vector<ShaderStorage::Shader> stored_shaders;
+  std::vector<ShaderStorage::Pipeline> stored_pipelines;
   ShaderStorage::OpenResult result = shader_storage_.Open(
-      path, DxbcShaderTranslator::Modification::kVersion, configuration_key, stored_shaders);
+      path, DxbcShaderTranslator::Modification::kVersion, configuration_key, stored_shaders,
+      &stored_pipelines);
   switch (result) {
     case ShaderStorage::OpenResult::kInvalidated:
       REXGPU_INFO("D3D11 shader storage: made for a different version or configuration, cleared");
@@ -263,6 +265,9 @@ void D3D11PipelineCache::InitializeShaderStorage(const std::filesystem::path& ca
         std::chrono::duration_cast<std::chrono::milliseconds>(created_time - translated_time)
             .count(),
         threads.size() + 1);
+  }
+  if (render_target_cache_.optimizations().prewarm && !stored_pipelines.empty()) {
+    PreparePipelines(stored_pipelines);
   }
 }
 
@@ -598,8 +603,8 @@ const D3D11PipelineCache::Pipeline* D3D11PipelineCache::ConfigurePipeline(
                    uint32_t(primitive_processing_result.host_primitive_type));
       return nullptr;
   }
+  GeometryShaderKey geometry_shader_key;
   if (geometry_shader_type != GeometryShaderType::kNone) {
-    GeometryShaderKey geometry_shader_key;
     DxbcShaderTranslator::Modification pixel_modification(
         pixel_shader ? pixel_shader->modification() : 0);
     if (!pixel_shader) {
@@ -855,20 +860,208 @@ const D3D11PipelineCache::Pipeline* D3D11PipelineCache::ConfigurePipeline(
     return nullptr;
   }
 
+  bool is_new;
+  const Pipeline* result = StorePipeline(pipeline, is_new);
+  if (is_new) {
+    command_processor_.telemetry().Add(GpuTelemetry::kPipelinesCreated);
+    // Tessellation is rare, and needs more things to be stored.
+    if (!tessellated && shader_storage_.IsOpen()) {
+      StoredPipeline stored;
+      std::memset(static_cast<void*>(&stored), 0, sizeof(stored));
+      stored.vertex_shader_hash = vertex_shader->shader().ucode_data_hash();
+      stored.vertex_shader_modification = vertex_shader->modification();
+      if (pixel_shader) {
+        stored.pixel_shader_hash = pixel_shader->shader().ucode_data_hash();
+        stored.pixel_shader_modification = pixel_shader->modification();
+      } else if (pipeline.pixel_shader) {
+        stored.host_pixel_shader = pipeline.pixel_shader == float24_round_ps_.Get()
+                                       ? StoredPipeline::kFloat24Round
+                                       : StoredPipeline::kFloat24Truncate;
+      }
+      stored.rasterizer_desc = rasterizer_desc;
+      stored.depth_stencil_desc = depth_stencil_desc;
+      stored.blend_desc = blend_desc;
+      stored.has_geometry_shader = pipeline.geometry_shader != nullptr;
+      stored.geometry_shader_key = geometry_shader_key.key;
+      stored.topology = uint32_t(pipeline.topology);
+      stored.sample_mask = pipeline.sample_mask;
+      if (rasterization_enabled) {
+        stored.msaa_samples = uint32_t(regs.Get<reg::RB_SURFACE_INFO>().msaa_samples);
+        stored.render_target_bits = bound_depth_and_color_render_target_bits;
+        std::memcpy(stored.render_target_formats, bound_depth_and_color_render_target_formats,
+                    sizeof(stored.render_target_formats));
+      }
+      static_assert(sizeof(stored) % sizeof(uint32_t) == 0);
+      uint32_t stored_dwords[sizeof(stored) / sizeof(uint32_t)];
+      std::memcpy(stored_dwords, &stored, sizeof(stored));
+      shader_storage_.StorePipeline(stored_dwords, uint32_t(std::size(stored_dwords)));
+    }
+  }
+  return result;
+}
+
+const D3D11PipelineCache::Pipeline* D3D11PipelineCache::StorePipeline(const Pipeline& pipeline,
+                                                                      bool& is_new_out) {
   // The objects are unique per description, so the pointers identify the
   // pipeline.
-  uint64_t hash = XXH3_64bits(&pipeline, sizeof(pipeline));
+  uint64_t hash = XXH3_64bits(&pipeline, offsetof(Pipeline, is_drawn));
   auto range = pipelines_.equal_range(hash);
   for (auto it = range.first; it != range.second; ++it) {
-    if (!std::memcmp(it->second.get(), &pipeline, sizeof(pipeline))) {
+    if (!std::memcmp(it->second.get(), &pipeline, offsetof(Pipeline, is_drawn))) {
+      is_new_out = false;
       return it->second.get();
     }
   }
-  command_processor_.telemetry().Add(GpuTelemetry::kPipelinesCreated);
-  auto stored = std::make_unique<Pipeline>(pipeline);
-  const Pipeline* result = stored.get();
-  pipelines_.emplace(hash, std::move(stored));
-  return result;
+  is_new_out = true;
+  return pipelines_.emplace(hash, std::make_unique<Pipeline>(pipeline))->second.get();
+}
+
+void D3D11PipelineCache::PreparePipelines(
+    const std::vector<ShaderStorage::Pipeline>& stored_pipelines) {
+  const auto start_time = std::chrono::steady_clock::now();
+  ID3D11Device* device = command_processor_.GetDevice();
+  ID3D11DeviceContext* context = command_processor_.GetContext();
+
+  // The targets must have the same formats, but not the same size.
+  constexpr UINT kTargetSize = 8;
+  struct Target {
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilView> dsv;
+  };
+  std::unordered_map<uint32_t, Target> targets;
+  auto get_target = [&](DXGI_FORMAT format, UINT sample_count, bool is_depth) -> const Target& {
+    auto [it, is_new] = targets.try_emplace(uint32_t(format) | (sample_count << 16));
+    if (is_new) {
+      D3D11_TEXTURE2D_DESC desc = {};
+      desc.Width = desc.Height = kTargetSize;
+      desc.MipLevels = desc.ArraySize = 1;
+      desc.Format = format;
+      desc.SampleDesc.Count = sample_count;
+      desc.BindFlags = is_depth ? D3D11_BIND_DEPTH_STENCIL : D3D11_BIND_RENDER_TARGET;
+      Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+      if (SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture))) {
+        if (is_depth) {
+          device->CreateDepthStencilView(texture.Get(), nullptr, &it->second.dsv);
+        } else {
+          device->CreateRenderTargetView(texture.Get(), nullptr, &it->second.rtv);
+        }
+      }
+    }
+    return it->second;
+  };
+
+  // Without constants and resources, everything read is zero. Nothing is visible anyway.
+  context->ClearState();
+  const D3D11_VIEWPORT viewport = {0.0f, 0.0f, float(kTargetSize), float(kTargetSize), 0.0f, 1.0f};
+  context->RSSetViewports(1, &viewport);
+  const D3D11_RECT scissor = {0, 0, 1, 1};
+  context->RSSetScissorRects(1, &scissor);
+
+  size_t prepared_count = 0;
+  for (const ShaderStorage::Pipeline& stored_dwords : stored_pipelines) {
+    StoredPipeline stored;
+    if (stored_dwords.size() * sizeof(uint32_t) != sizeof(stored)) {
+      // From a different version.
+      continue;
+    }
+    std::memcpy(static_cast<void*>(&stored), stored_dwords.data(), sizeof(stored));
+    auto get_translation = [&](uint64_t hash,
+                               uint64_t modification) -> D3D11Shader::D3D11Translation* {
+      auto it = shaders_.find(hash);
+      if (it == shaders_.end()) {
+        return nullptr;
+      }
+      return static_cast<D3D11Shader::D3D11Translation*>(
+          it->second->GetTranslation(modification));
+    };
+    Pipeline pipeline;
+    std::memset(static_cast<void*>(&pipeline), 0, sizeof(pipeline));
+    const D3D11Shader::D3D11Translation* vertex_shader =
+        get_translation(stored.vertex_shader_hash, stored.vertex_shader_modification);
+    if (!vertex_shader || !vertex_shader->vertex_shader()) {
+      continue;
+    }
+    pipeline.vertex_shader = vertex_shader->vertex_shader();
+    if (stored.pixel_shader_hash) {
+      const D3D11Shader::D3D11Translation* pixel_shader =
+          get_translation(stored.pixel_shader_hash, stored.pixel_shader_modification);
+      if (!pixel_shader || !pixel_shader->pixel_shader()) {
+        continue;
+      }
+      pipeline.pixel_shader = pixel_shader->pixel_shader();
+    } else if (stored.host_pixel_shader != StoredPipeline::kNoHostPixelShader) {
+      pipeline.pixel_shader = stored.host_pixel_shader == StoredPipeline::kFloat24Round
+                                  ? float24_round_ps_.Get()
+                                  : float24_truncate_ps_.Get();
+    }
+    if (stored.has_geometry_shader) {
+      GeometryShaderKey geometry_shader_key;
+      geometry_shader_key.key = stored.geometry_shader_key;
+      pipeline.geometry_shader = GetGeometryShader(geometry_shader_key);
+      if (!pipeline.geometry_shader) {
+        continue;
+      }
+    }
+    pipeline.rasterizer_state = GetRasterizerState(stored.rasterizer_desc);
+    pipeline.depth_stencil_state = GetDepthStencilState(stored.depth_stencil_desc);
+    pipeline.blend_state = GetBlendState(stored.blend_desc);
+    pipeline.sample_mask = stored.sample_mask;
+    pipeline.topology = D3D11_PRIMITIVE_TOPOLOGY(stored.topology);
+    if (!pipeline.rasterizer_state || !pipeline.depth_stencil_state || !pipeline.blend_state) {
+      continue;
+    }
+
+    const auto msaa_samples = xenos::MsaaSamples(stored.msaa_samples);
+    const UINT sample_count =
+        msaa_samples >= xenos::MsaaSamples::k4X
+            ? 4
+            : (msaa_samples == xenos::MsaaSamples::k2X
+                   ? (render_target_cache_.msaa_2x_supported() ? 2 : 4)
+                   : 1);
+    ID3D11RenderTargetView* rtvs[xenos::kMaxColorRenderTargets] = {};
+    ID3D11DepthStencilView* dsv = nullptr;
+    if (stored.render_target_bits & 1) {
+      dsv = get_target(D3D11RenderTargetCache::GetDepthDSVDXGIFormat(
+                           xenos::DepthRenderTargetFormat(stored.render_target_formats[0])),
+                       sample_count, true)
+                .dsv.Get();
+    }
+    for (uint32_t i = 0; i < xenos::kMaxColorRenderTargets; ++i) {
+      if (stored.render_target_bits & (uint32_t(2) << i)) {
+        // Unique, as the same texture can't be bound twice. The formats of targets used at once
+        // are almost always different or there's only one.
+        const Target& target =
+            get_target(render_target_cache_.GetColorDrawDXGIFormat(
+                           xenos::ColorRenderTargetFormat(stored.render_target_formats[1 + i])),
+                       sample_count, false);
+        if (std::find(rtvs, rtvs + i, target.rtv.Get()) == rtvs + i) {
+          rtvs[i] = target.rtv.Get();
+        }
+      }
+    }
+
+    bool is_new;
+    StorePipeline(pipeline, is_new);
+    context->OMSetRenderTargets(xenos::kMaxColorRenderTargets, rtvs, dsv);
+    context->VSSetShader(pipeline.vertex_shader, nullptr, 0);
+    context->GSSetShader(pipeline.geometry_shader, nullptr, 0);
+    context->PSSetShader(pipeline.pixel_shader, nullptr, 0);
+    context->RSSetState(pipeline.rasterizer_state);
+    context->OMSetDepthStencilState(pipeline.depth_stencil_state, 0);
+    context->OMSetBlendState(pipeline.blend_state, nullptr, pipeline.sample_mask);
+    context->IASetPrimitiveTopology(pipeline.topology);
+    // Enough for one primitive of any type.
+    context->Draw(6, 0);
+    ++prepared_count;
+  }
+  context->ClearState();
+  context->Flush();
+  command_processor_.InvalidateGuestDrawState();
+  REXGPU_INFO("D3D11 shader storage: {} of {} pipelines prepared in {} ms", prepared_count,
+              stored_pipelines.size(),
+              std::chrono::duration_cast<std::chrono::milliseconds>(
+                  std::chrono::steady_clock::now() - start_time)
+                  .count());
 }
 
 ID3D11RasterizerState* D3D11PipelineCache::GetRasterizerState(const D3D11_RASTERIZER_DESC& desc) {

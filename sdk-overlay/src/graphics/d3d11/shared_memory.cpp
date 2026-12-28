@@ -136,16 +136,85 @@ bool D3D11SharedMemory::AllocateSparseHostGpuMemoryRange(uint32_t offset_allocat
   return true;
 }
 
+void D3D11SharedMemory::OnRangeRequested(uint32_t start, uint32_t length) {
+  for (ResolvedRange& range : resolved_ranges_) {
+    range.is_read |= start < range.end && start + length > range.start;
+  }
+}
+
+void D3D11SharedMemory::OnResolved(uint32_t start, uint32_t length) {
+  GpuTelemetry& telemetry = command_processor_.telemetry();
+  if (!telemetry.IsRecording()) {
+    return;
+  }
+  const uint32_t end = start + length;
+  std::erase_if(resolved_ranges_, [&](const ResolvedRange& range) {
+    if (range.start < start || range.end > end) {
+      return false;
+    }
+    if (!range.is_read) {
+      telemetry.Add(GpuTelemetry::kResolvesUnread);
+    }
+    return true;
+  });
+  constexpr size_t kMaxRangeCount = 64;
+  if (resolved_ranges_.size() >= kMaxRangeCount) {
+    resolved_ranges_.erase(resolved_ranges_.begin());
+  }
+  resolved_ranges_.push_back({start, end, false});
+}
+
+uint32_t D3D11SharedMemory::GetReadAheadPageCount(uint32_t page_end) {
+  // Only after this much in a frame. Usually, little is uploaded, and pages that aren't needed
+  // would have to be watched for changes for nothing.
+  constexpr uint64_t kMinimumFrameBytes = 1 << 20;
+  // To the end of the block of this size.
+  constexpr uint32_t kBlockBytes = 1 << 18;
+  if (!is_read_ahead_enabled_ ||
+      command_processor_.telemetry().GetFrame(GpuTelemetry::kUploadBytes) < kMinimumFrameBytes) {
+    return 0;
+  }
+  const uint32_t block_pages = kBlockBytes >> page_size_log2();
+  const uint32_t remaining = (block_pages - page_end % block_pages) % block_pages;
+  uint32_t count = remaining ? GetInvalidPageCount(page_end, remaining) : 0;
+#if REX_PLATFORM_WIN32
+  // Nobody has said that the game has allocated these pages.
+  uint32_t readable_count = 0;
+  while (readable_count < count) {
+    const uint8_t* address = static_cast<const uint8_t*>(
+        memory().TranslatePhysical((page_end + readable_count) << page_size_log2()));
+    MEMORY_BASIC_INFORMATION information;
+    if (!VirtualQuery(address, &information, sizeof(information)) ||
+        information.State != MEM_COMMIT || (information.Protect & (PAGE_NOACCESS | PAGE_GUARD))) {
+      break;
+    }
+    const uint64_t region_bytes = information.RegionSize -
+                                  size_t(address - static_cast<const uint8_t*>(information.BaseAddress));
+    readable_count += uint32_t(std::min(region_bytes >> page_size_log2(), uint64_t(count)));
+    if (region_bytes < (uint64_t(1) << page_size_log2())) {
+      break;
+    }
+  }
+  count = std::min(count, readable_count);
+#endif
+  return count;
+}
+
 bool D3D11SharedMemory::UploadRanges(
     const std::vector<std::pair<uint32_t, uint32_t>>& upload_page_ranges) {
   if (upload_page_ranges.empty()) {
     return true;
   }
   ID3D11DeviceContext* context = command_processor_.GetContext();
+  GpuTelemetry::ScopedNanosecondTimer timer(command_processor_.telemetry(),
+                                            GpuTelemetry::kUploadNanoseconds);
+  command_processor_.telemetry().Add(GpuTelemetry::kUploads, upload_page_ranges.size());
   uint32_t page_size_log2_value = page_size_log2();
   for (auto upload_range : upload_page_ranges) {
     uint32_t start = upload_range.first << page_size_log2_value;
-    uint32_t length = upload_range.second << page_size_log2_value;
+    // The next requested range may be in it, then it's uploaded twice, which is harmless.
+    const uint32_t read_ahead = GetReadAheadPageCount(upload_range.first + upload_range.second);
+    uint32_t length = (upload_range.second + read_ahead) << page_size_log2_value;
     MakeRangeValid(start, length, false);
     // UpdateSubresource copies the data before returning, and orders the copy
     // after the work already submitted to the context.

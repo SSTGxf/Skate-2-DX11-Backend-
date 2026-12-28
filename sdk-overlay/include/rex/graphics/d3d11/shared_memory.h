@@ -34,12 +34,22 @@ class D3D11CommandProcessor;
 class D3D11SharedMemory : public SharedMemory {
  public:
   using SharedMemory::IsRangeGpuWritten;
+  using SharedMemory::IsWholeRangeGpuWritten;
 
   D3D11SharedMemory(D3D11CommandProcessor& command_processor, memory::Memory& memory);
   ~D3D11SharedMemory() override;
 
   bool Initialize();
   void Shutdown(bool from_destructor = false);
+
+  // When a lot is uploaded in a frame, such as when a level has been loaded, whether to also
+  // upload what's next to the requested pages. Most of the time of small uploads is for
+  // protecting the pages, not for copying.
+  void SetReadAheadEnabled(bool enabled) { is_read_ahead_enabled_ = enabled; }
+
+  // For knowing how many resolves are overwritten by other ones without having been read, only
+  // for the statistics. Call after requesting the range for the resolve itself.
+  void OnResolved(uint32_t start, uint32_t length);
 
   ID3D11Buffer* GetBuffer() const { return buffer_.Get(); }
 
@@ -55,10 +65,21 @@ class D3D11SharedMemory : public SharedMemory {
  protected:
   bool AllocateSparseHostGpuMemoryRange(uint32_t offset_allocations,
                                         uint32_t length_allocations) override;
+  void OnRangeRequested(uint32_t start, uint32_t length) override;
   bool UploadRanges(const std::vector<std::pair<uint32_t, uint32_t>>& upload_page_ranges) override;
 
  private:
+  // Pages after the range that can be uploaded with it.
+  uint32_t GetReadAheadPageCount(uint32_t page_end);
+
   D3D11CommandProcessor& command_processor_;
+  bool is_read_ahead_enabled_ = false;
+  struct ResolvedRange {
+    uint32_t start;
+    uint32_t end;
+    bool is_read;
+  };
+  std::vector<ResolvedRange> resolved_ranges_;
   Microsoft::WRL::ComPtr<ID3D11Buffer> buffer_;
   Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> raw_srv_;
   Microsoft::WRL::ComPtr<ID3D11UnorderedAccessView> raw_uav_;

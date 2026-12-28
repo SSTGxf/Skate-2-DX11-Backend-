@@ -3,8 +3,8 @@ Skate 2 PC - Direct3D 11 test runtime
 This updates an existing Skate 2 PC v0.1.1 folder. It has no game files, and it doesn't
 replace skate2.exe, your saves or your settings.
 
-This is v0.2.0 (Fermi), a TEST build. It has new optimizations for the GTX 570 that passed all
-synthetic tests, but were never run in the game. That's what this package is for.
+This is v0.3.0 (Fidelity), a TEST build. What it adds passed all synthetic tests, but was never
+run in the game. That's what this package is for.
 
 1. Run "GPU Self Test.cmd". It draws test images with Direct3D 11 and 12 on your GPU and
    compares them. It needs no game, and takes a few minutes. The results are saved in
@@ -13,6 +13,9 @@ synthetic tests, but were never run in the game. That's what this package is for
 3. In the game folder, use:
      Launch Skate 2 - GTX 570 Optimized.cmd  GTX 570, 1x, with the new optimizations
      Launch Skate 2 - GTX 570 Baseline.cmd   GTX 570, 1x, without them, for comparing
+     Launch Skate 2 - GTX 570 v0.2.cmd       GTX 570, 1x, only the optimizations of v0.2.0
+     Launch Skate 2 - GTX 570 FSR.cmd        GTX 570, 1x, upscaled to the screen with FSR 1.0
+     Launch Skate 2 - DX11 FSR.cmd           1x rendering, upscaled to the screen with FSR 1.0
      Launch Skate 2 - DX11 Optimized.cmd     2x rendering, with the new optimizations
      Launch Skate 2 - DX11.cmd               2x rendering, unlimited FPS
      Launch Skate 2 - DX11 Performance.cmd   1x rendering, unlimited FPS
@@ -26,6 +29,7 @@ Direct3D 12 is never started when Direct3D 11 fails. The launcher shows an error
 "Compare Optimizations.cmd" measures them on your GPU without the game, in a few minutes.
 
 docs\D3D11_OPTIMIZATIONS.md  what the optimizations do
+docs\FSR.md                FSR: what it does here, and what it doesn't
 docs\D3D11_TESTING.md      what to test, and what to send back
 docs\BENCHMARKING.md       how to compare the performance
 docs\D3D11_KNOWN_ISSUES.md known problems

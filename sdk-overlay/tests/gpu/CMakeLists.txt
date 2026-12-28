@@ -18,6 +18,7 @@ if(REXGLUE_USE_D3D11)
         ${PROJECT_SOURCE_DIR}/src/graphics/d3d11/scaled_resolve_memory.cpp
         ${PROJECT_SOURCE_DIR}/src/graphics/d3d11/shader_storage.cpp
         ${PROJECT_SOURCE_DIR}/src/graphics/gpu_telemetry.cpp
+        ${PROJECT_SOURCE_DIR}/src/ui/d3d11/d3d11_fsr.cpp
         ${PROJECT_SOURCE_DIR}/thirdparty/dxbc/DXBCChecksum.cpp
     )
     target_include_directories(d3d11_unit_test PRIVATE

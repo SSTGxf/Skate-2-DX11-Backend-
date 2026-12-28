@@ -64,7 +64,7 @@ std::string EscapeJson(const std::string& text) {
 
 // In the order of GpuPhase.
 constexpr const char* kGpuPhaseNames[] = {
-    "transfer",         "resolve", "output", "color_transfer", "depth_transfer",
+    "transfer",         "resolve", "output", "texture_load", "color_transfer", "depth_transfer",
     "stencil_transfer", "fill",    "dump"};
 static_assert(std::size(kGpuPhaseNames) == GpuTelemetry::kGpuPhaseCount);
 
@@ -245,6 +245,7 @@ void GpuTelemetry::EndFrame() {
     if (frame_ && row.time_seconds >= skip_seconds_) {
       frame_times_ms_.push_back(float(row.frame_ms));
     }
+    LogSpike(row.frame_ms);
     if (pending_rows_.size() >= kPendingRowCount) {
       WriteRow(pending_rows_.front());
       pending_rows_.erase(pending_rows_.begin());
@@ -261,6 +262,36 @@ void GpuTelemetry::EndFrame() {
   frame_counters_ = {};
   last_frame_time_ = now;
   ++frame_;
+}
+
+void GpuTelemetry::LogSpike(double frame_ms) {
+  constexpr double kMinimumMilliseconds = 40.0;
+  constexpr uint32_t kMaxCount = 100;
+  const double usual_ms = usual_frame_ms_;
+  // Not influenced much by the long frames themselves.
+  usual_frame_ms_ += (std::min(frame_ms, usual_ms * 2.0 + 1.0) - usual_ms) * 0.05;
+  if (frame_ < 2 || frame_ms < kMinimumMilliseconds || frame_ms < usual_ms * 2.0 ||
+      logged_spike_count_ >= kMaxCount) {
+    return;
+  }
+  ++logged_spike_count_;
+  auto milliseconds = [this](Counter counter) { return double(frame_counters_[counter]) * 1e-6; };
+  REXGPU_INFO(
+      "Long frame {} at {:.1f} s: {:.1f} ms, usually {:.1f}. CPU: draws {:.1f} (uploads {:.1f}, "
+      "first draws of pipelines {:.1f}, creating textures {:.1f}, loading them {:.1f}, creating "
+      "render targets {:.1f}, transfers {:.1f}), resolves {:.1f}, swap {:.1f}, waiting for the game "
+      "{:.1f}, for the queue {:.1f}. {} uploads of {:.1f} MB, {} pipelines, {} textures, {} "
+      "textures loaded, {} shaders",
+      frame_, std::chrono::duration<double>(last_frame_time_ - start_time_).count(), frame_ms,
+      usual_ms, milliseconds(kDrawNanoseconds), milliseconds(kUploadNanoseconds),
+      milliseconds(kFirstDrawNanoseconds), milliseconds(kTextureCreationNanoseconds),
+      milliseconds(kTextureLoadNanoseconds), milliseconds(kRenderTargetCreationNanoseconds),
+      milliseconds(kTransferNanoseconds), milliseconds(kResolveNanoseconds),
+      milliseconds(kSwapNanoseconds), milliseconds(kGuestWaitNanoseconds),
+      double(frame_counters_[kFrameQueueWaitMicroseconds]) * 1e-3, frame_counters_[kUploads],
+      double(frame_counters_[kUploadBytes]) * 1e-6, frame_counters_[kPipelinesCreated],
+      frame_counters_[kTexturesCreated], frame_counters_[kTextureLoads],
+      frame_counters_[kShadersTranslated]);
 }
 
 void GpuTelemetry::WriteRow(const Row& row) {

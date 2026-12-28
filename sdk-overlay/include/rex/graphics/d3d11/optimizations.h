@@ -28,14 +28,19 @@ namespace rex::graphics::d3d11 {
   X(extent)                        \
   X(resolve)                       \
   X(shaders)                       \
-  X(memory)
+  X(memory)                        \
+  X(direct)                        \
+  X(readahead)                     \
+  X(cbuffers)                      \
+  X(prewarm)                       \
+  X(repeat)
 
 struct Optimizations {
 #define REX_X(name) bool name = false;
   REX_D3D11_OPTIMIZATIONS(REX_X)
 #undef REX_X
 
-  // "none", "all", or names separated with commas. A name with a minus excludes what was
+  // "none", "all", "v0.2", or names separated with commas. A name with a minus excludes what was
   // included before, such as "all,-lazy". Unknown names are returned.
   static Optimizations Parse(std::string_view text, std::string* unknown_out = nullptr) {
     Optimizations optimizations;
@@ -57,6 +62,13 @@ struct Optimizations {
       bool is_known = name.empty();
       if (name == "none") {
         optimizations = {};
+        is_known = true;
+      }
+      // What there was in that version, to compare with it.
+      if (name == "v0.2") {
+        optimizations.clear = optimizations.overwrite = optimizations.lazy = optimizations.stencil =
+            optimizations.known = optimizations.batching = optimizations.extent =
+                optimizations.resolve = optimizations.shaders = optimizations.memory = enable;
         is_known = true;
       }
 #define REX_X(id)                      \

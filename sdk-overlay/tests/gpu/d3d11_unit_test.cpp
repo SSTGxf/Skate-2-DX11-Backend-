@@ -28,6 +28,7 @@
 #include <rex/logging.h>
 #include <rex/ui/d3d11/adapter_selection.h>
 #include <rex/ui/d3d11/d3d11_api.h>
+#include <rex/ui/d3d11/d3d11_fsr.h>
 
 using namespace rex::graphics;
 using namespace rex::graphics::d3d11;
@@ -43,6 +44,8 @@ namespace {
 #include "graphics/shaders/bytecode/d3d12_5_1/texture_load_32bpb_cs.h"
 #include "graphics/shaders/bytecode/d3d12_5_1/texture_load_32bpb_scaled_cs.h"
 #include "graphics/shaders/bytecode/d3d12_5_1/texture_load_dxt1_rgba8_cs.h"
+
+#include "fsr_reference_cs.h"
 
 int g_failure_count = 0;
 
@@ -107,10 +110,14 @@ void TestOptimizationSwitches() {
   CHECK(Optimizations::Parse("lazy, stencil").ToString() == "lazy,stencil");
   Optimizations all = Optimizations::Parse("all");
   CHECK(all.clear && all.overwrite && all.lazy && all.stencil && all.known && all.batching &&
-        all.extent && all.resolve && all.shaders && all.memory);
+        all.extent && all.resolve && all.shaders && all.memory && all.direct && all.readahead &&
+        all.cbuffers && all.prewarm);
   Optimizations without_lazy = Optimizations::Parse("all,-lazy");
   CHECK(!without_lazy.lazy && without_lazy.stencil && without_lazy.memory);
   CHECK(Optimizations::Parse("all,none").ToString() == "none");
+  CHECK(Optimizations::Parse("v0.2").ToString() ==
+        "clear,overwrite,lazy,stencil,known,batching,extent,resolve,shaders,memory");
+  CHECK(all.repeat);
   // A typo must be reported, not measured as if the optimization was on.
   std::string unknown;
   CHECK(Optimizations::Parse("lazy,stensil,-foo", &unknown).ToString() == "lazy");
@@ -138,6 +145,9 @@ void TestShaderStorage() {
     storage.StoreModification(hash_b, 20);
     // The microcode is unknown.
     storage.StoreModification(12345, 30);
+    storage.StorePipeline(ucode_a, 6);
+    storage.StorePipeline(ucode_b, 3);
+    storage.StorePipeline(ucode_a, 6);
   };
   {
     ShaderStorage storage;
@@ -148,7 +158,10 @@ void TestShaderStorage() {
   uint64_t full_size = std::filesystem::file_size(path);
   {
     ShaderStorage storage;
-    CHECK(storage.Open(path, 1, 100, shaders) == Result::kLoaded);
+    std::vector<ShaderStorage::Pipeline> pipelines;
+    CHECK(storage.Open(path, 1, 100, shaders, &pipelines) == Result::kLoaded);
+    CHECK(pipelines.size() == 2 && pipelines[0] == std::vector<uint32_t>(ucode_a, ucode_a + 6) &&
+          pipelines[1] == std::vector<uint32_t>(ucode_b, ucode_b + 3));
     CHECK(shaders.size() == 2);
     if (shaders.size() == 2) {
       CHECK(shaders[0].ucode_hash == hash_a && shaders[0].type == xenos::ShaderType::kVertex);
@@ -279,6 +292,8 @@ void TestShaderConversion(ID3D11Device* device) {
   }
 }
 
+#include "fsr_test.inc"
+
 void TestScaledResolveMemory(ID3D11Device* device, ID3D11DeviceContext* context) {
   constexpr uint32_t kPage = 65536;
   ScaledResolveMemory memory(device, context, 2, 2);
@@ -387,6 +402,7 @@ int main(int argc, char** argv) {
   TestShaderConversion(device.Get());
   if (device) {
     TestScaledResolveMemory(device.Get(), context.Get());
+    TestFsr(device.Get(), context.Get());
   }
   std::printf("%s: %d failures\n", g_failure_count ? "FAILED" : "Passed", g_failure_count);
   return g_failure_count ? 1 : 0;

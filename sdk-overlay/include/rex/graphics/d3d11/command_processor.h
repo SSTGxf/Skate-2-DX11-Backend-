@@ -206,6 +206,7 @@ class D3D11CommandProcessor : public CommandProcessor {
   bool GatherShaderResources(const D3D11Shader* shader);
   // With tessellation, the guest vertex shader is the domain shader.
   bool UpdateBindings(const D3D11Shader* vertex_shader, const D3D11Shader* pixel_shader,
+                      bool has_geometry_shader,
                       bool tessellated);
   bool GetIndexBuffer(const PrimitiveProcessor::ProcessingResult& primitive_processing_result,
                       ID3D11Buffer*& buffer_out, DXGI_FORMAT& format_out, uint32_t& offset_out);
@@ -349,7 +350,32 @@ class D3D11CommandProcessor : public CommandProcessor {
     // and mapping a buffer costs much more than the comparison.
     std::vector<uint8_t> uploaded;
     uint32_t uploaded_size = 0;
+    // If cbuffer_ring_ is used, where it is there.
+    uint32_t ring_offset = 0;
+    uint32_t ring_size = 0;
   };
+  // With partial binding of constant buffers (a feature of the Direct3D 11.1 runtime, also
+  // available on the feature level 11_0), all constants are written one after another to a big
+  // buffer, instead of the driver allocating a new copy of a small one every time.
+  static constexpr uint32_t kConstantRingSize = 4 << 20;
+  static constexpr uint32_t kConstantRingAlignment = 256;
+  Microsoft::WRL::ComPtr<ID3D11Buffer> cbuffer_ring_;
+  Microsoft::WRL::ComPtr<ID3D11DeviceContext1> context_1_;
+  uint32_t cbuffer_ring_position_ = 0;
+  // Offsets bound to each stage, or UINT32_MAX if not known.
+  enum ConstantStage : uint32_t {
+    kConstantStageVertex,
+    kConstantStageHull,
+    kConstantStageDomain,
+    kConstantStageGeometry,
+    kConstantStagePixel,
+    kConstantStageCompute,
+    kConstantStageCount,
+  };
+  std::array<std::array<uint32_t, kCbufferCount>, kConstantStageCount> cbuffer_ring_bound_ = {};
+  // After this, there's enough space for everything a draw may need.
+  void ReserveConstantRing();
+  void BindConstantRing(ConstantStage stage);
   bool UploadConstantBuffer(ConstantBuffer& cbuffer, const void* data, uint32_t size);
   ConstantBuffer cbuffer_system_;
   ConstantBuffer cbuffer_float_vertex_;

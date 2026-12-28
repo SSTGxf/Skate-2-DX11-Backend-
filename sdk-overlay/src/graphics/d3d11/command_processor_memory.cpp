@@ -255,10 +255,15 @@ bool D3D11CommandProcessor::DispatchVertexMemExport(
   context->Unmap(cbuffer_compute_.buffer.Get(), 0);
 
   UnbindSharedMemoryFromGraphics();
-  ID3D11Buffer* cbuffers[kCbufferCount] = {
-      cbuffer_system_.buffer.Get(), cbuffer_float_vertex_.buffer.Get(),
-      cbuffer_bool_loop_.buffer.Get(), cbuffer_fetch_.buffer.Get()};
-  context->CSSetConstantBuffers(0, kCbufferCount, cbuffers);
+  if (cbuffer_ring_) {
+    cbuffer_ring_bound_[kConstantStageCompute].fill(UINT32_MAX);
+    BindConstantRing(kConstantStageCompute);
+  } else {
+    ID3D11Buffer* cbuffers[kCbufferCount] = {
+        cbuffer_system_.buffer.Get(), cbuffer_float_vertex_.buffer.Get(),
+        cbuffer_bool_loop_.buffer.Get(), cbuffer_fetch_.buffer.Get()};
+    context->CSSetConstantBuffers(0, kCbufferCount, cbuffers);
+  }
   ID3D11Buffer* compute_cbuffer = cbuffer_compute_.buffer.Get();
   context->CSSetConstantBuffers(kMemExportComputeConstantsRegister, 1, &compute_cbuffer);
   // Can't be bound for reading at the same time.
@@ -285,6 +290,7 @@ bool D3D11CommandProcessor::DispatchVertexMemExport(
 
 void D3D11CommandProcessor::CompleteMemExport(
     const std::vector<draw_util::MemExportRange>& ranges) {
+  render_target_cache_->OnGuestMemoryWrittenByGpu();
   if (ranges.empty()) {
     // Unknown destinations - keep the invalidation conservative.
     shared_memory_->RangeWrittenByGpu(0, SharedMemory::kBufferSize);

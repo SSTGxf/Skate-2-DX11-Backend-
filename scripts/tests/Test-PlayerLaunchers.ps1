@@ -88,7 +88,7 @@ function Invoke-FixtureChild([string]$Executable, [string]$Arguments, [string]$R
 
 $stub = @'
 [CmdletBinding()]
-param([string]$FrameRate, [int]$RenderScale, [string]$GraphicsTest, [string]$Backend, [string]$FeatureLevel, [switch]$DebugLayer, [switch]$Diagnostics, [switch]$Telemetry, [string]$AdapterName, [string]$Optimizations, [int]$TransferTrace)
+param([string]$FrameRate, [int]$RenderScale, [string]$GraphicsTest, [string]$Backend, [string]$FeatureLevel, [switch]$DebugLayer, [switch]$Diagnostics, [switch]$Telemetry, [string]$AdapterName, [string]$Optimizations, [int]$TransferTrace, [switch]$Fsr)
 $ErrorActionPreference = 'Stop'
 $received = @{}
 foreach ($name in $PSBoundParameters.Keys) { $received[$name] = if ($PSBoundParameters[$name] -is [switch]) { [string][bool]$PSBoundParameters[$name] } else { $PSBoundParameters[$name] } }
@@ -150,6 +150,9 @@ $wrappers = @(
     @{ Name='Launch Skate 2 - DX11 Optimized.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=2; FeatureLevel='max'; Telemetry='True'; Optimizations='all' } },
     @{ Name='Launch Skate 2 - GTX 570 Optimized.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; AdapterName='GTX 570'; FrameRate='unlimited'; RenderScale=1; Telemetry='True'; Optimizations='all' } },
     @{ Name='Launch Skate 2 - GTX 570 Baseline.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; AdapterName='GTX 570'; FrameRate='unlimited'; RenderScale=1; Telemetry='True'; Optimizations='none' } },
+    @{ Name='Launch Skate 2 - GTX 570 v0.2.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; AdapterName='GTX 570'; FrameRate='unlimited'; RenderScale=1; Telemetry='True'; Optimizations='v0.2' } },
+    @{ Name='Launch Skate 2 - GTX 570 FSR.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; AdapterName='GTX 570'; FrameRate='unlimited'; RenderScale=1; Telemetry='True'; Optimizations='all'; Fsr='True' } },
+    @{ Name='Launch Skate 2 - DX11 FSR.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=1; FeatureLevel='max'; Telemetry='True'; Optimizations='all'; Fsr='True' } },
     @{ Name='Launch Skate 2 - DX12.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d12'; FrameRate='unlimited'; RenderScale=2 } },
     @{ Name='Launch Skate 2 - DX11 Diagnostics.cmd'; Target='Launch-Skate2.ps1'; Expected=@{ Backend='d3d11'; FrameRate='unlimited'; RenderScale=1; DebugLayer='True'; Diagnostics='True'; Telemetry='True' } }
 )

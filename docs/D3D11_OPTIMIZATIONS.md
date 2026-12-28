@@ -1,6 +1,6 @@
-# Direct3D 11 optimizations (v0.2.0, Fermi)
+# Direct3D 11 optimizations (v0.2.0 and v0.3.0)
 
-**State: test build.** Everything here passes the synthetic tests with identical images. In the first run on a GTX 570, `all` took gameplay from 15.5 to 44.1 FPS. The picture looked right to the player, but the run was only 70 seconds long, so it's all off unless a launcher or a setting turns it on.
+**State: test build.** What v0.3.0 adds was never run in the game. Everything here passes the synthetic tests with identical images. In the first run on a GTX 570, `all` took gameplay from 15.5 to 44.1 FPS. The picture looked right to the player, but the run was only 70 seconds long, so it's all off unless a launcher or a setting turns it on.
 
 ## Why
 
@@ -12,7 +12,7 @@ Most of this can't be needed by the game. The likely reason is the way the game 
 
 ## Switches
 
-`--d3d11_optimizations=` takes `none` (the default, and the behavior before v0.2.0), `all`, or names with commas. A minus excludes one: `all,-lazy`. An unknown name is an error, not ignored. From the scripts: `-Optimizations "all,-lazy"`.
+`--d3d11_optimizations=` takes `none` (the default, and the behavior before v0.2.0), `v0.2` (only the ones that version had), `all`, or names with commas. A minus excludes one: `all,-lazy`. An unknown name is an error, not ignored. From the scripts: `-Optimizations "all,-lazy"`.
 
 | Name | What it does | Needs |
 | --- | --- | --- |
@@ -26,6 +26,11 @@ Most of this can't be needed by the game. The likely reason is the way the game 
 | `shaders` | No integer division in the transfer and resolve shaders. Fermi has no hardware for it | - |
 | `resolve` | Doesn't convert the same unchanged tiles for a resolve again | - |
 | `memory` | Frees render targets not used for 1,200 frames | - |
+| `direct` | v0.3.0. Resolves right from the render target if one has the whole area, without the EDRAM buffer between | - |
+| `repeat` | v0.3.0. Doesn't resolve the same unchanged contents to the same place again if nothing has written there since. 1× only | `direct` |
+| `readahead` | v0.3.0. Uploads guest memory in larger blocks from the first upload, not only after 1 MB in the frame | - |
+| `cbuffers` | v0.3.0. Constants in one ring buffer, not a buffer update for each draw. Needs Windows 8 and a driver with constant buffer offsets, otherwise the old way is used | - |
+| `prewarm` | v0.3.0. Creates the pipelines of earlier sessions when starting, not when first drawing with them | the shader storage |
 
 Not part of `all`:
 
@@ -60,6 +65,24 @@ What nothing needs anymore is discarded when the owner changes. That also means 
 **When it can't be proven, it's copied.** For `overwrite`, a draw has to be a single axis-aligned rectangle with its vertices calculated on the CPU, from memory the GPU hasn't written to, without culling, user clip planes, vertex kill, perspective, or being outside of the depth range. Its state must have no blending, partial write mask, alpha test, alpha to coverage, pixel discard, or depth and stencil tests that can fail. Only tiles entirely inside, with all samples, count.
 
 **Exception:** the depth of `D24FS8` buffers is always copied immediately, as the host has more precision than the guest there. Skate 2 uses `D24S8` in all recorded logs.
+
+## Resolves (v0.3.0)
+
+A resolve used to take four steps: render target to the EDRAM buffer, to guest memory, to another buffer, to the texture. `direct` removes the first of them. It needs one render target with everything the resolve reads. Otherwise the old way is used, which is still there for all cases.
+
+The game does about 28 resolves in a gameplay frame: 7 for the shadow map, 10 small ones of 29×32 with 4× multisampling, and the rest for the scene, bloom and similar.
+
+**Not done: deferring resolves until they're read.** In the traced frame, each render target is cleared or drawn to right after its resolve. A deferred resolve would have to copy the contents first, which costs as much as the resolve. A resolve is also never dropped because the next draw doesn't use it. `resolves_overwritten_unread` counts those that the GPU overwrote without anything having read them. If that's high in the game, there's something to gain, but only at the time of the overwriting is it known.
+
+**A bug found on the way.** The original fast resolve of 4× multisampled depth takes 4 of every 40 columns from the wrong row. It's fixed in Direct3D 11 for all settings. `--d3d11_contiguous_depth_resolve=false` brings it back, for comparing with Direct3D 12, which is unchanged.
+
+## Frame pauses (v0.3.0)
+
+The two long frames in the recorded run had 15 and 17 new pipelines, and 36 and 47 MB of uploads. Two causes are likely, not proven: the driver compiling shaders at the first draw, and the protection of the memory pages being changed for each small upload. `prewarm` and `readahead` are for these. No draw is skipped while waiting.
+
+The log now has a line for each frame that's much longer than usual, up to 100 of them, starting with `Long frame`. It says how much of it was uploads, first draws of pipelines, textures, transfers, resolves, and waiting for the game.
+
+**Not done: deferred contexts.** Fermi's drivers don't support command lists themselves, so the runtime would record and replay everything. Each draw also depends on what the previous ones left in the EDRAM. In a CPU profile, the largest part of a draw is the driver, which a deferred context wouldn't make faster.
 
 ## Statistics
 

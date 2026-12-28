@@ -55,13 +55,18 @@ class ShaderStorage {
     kLoaded,
   };
 
+  // Everything set for drawing with the shaders, for drawing with them once in advance. Any
+  // contents, they're only checked for being undamaged.
+  using Pipeline = std::vector<uint32_t>;
+
   ShaderStorage() = default;
   ShaderStorage(const ShaderStorage&) = delete;
   ShaderStorage& operator=(const ShaderStorage&) = delete;
   ~ShaderStorage() { Close(); }
 
   OpenResult Open(const std::filesystem::path& path, uint32_t translator_version,
-                  uint64_t configuration_key, std::vector<Shader>& shaders_out);
+                  uint64_t configuration_key, std::vector<Shader>& shaders_out,
+                  std::vector<Pipeline>* pipelines_out = nullptr);
   void Close();
   bool IsOpen() const { return file_ != nullptr; }
 
@@ -70,6 +75,8 @@ class ShaderStorage {
   void StoreShader(uint64_t ucode_hash, xenos::ShaderType type, const uint32_t* ucode,
                    uint32_t ucode_dword_count);
   void StoreModification(uint64_t ucode_hash, uint64_t modification);
+
+  void StorePipeline(const uint32_t* pipeline, uint32_t dword_count);
 
   static uint64_t HashUcode(const uint32_t* ucode, uint32_t ucode_dword_count);
 
@@ -82,7 +89,7 @@ class ShaderStorage {
     uint64_t configuration_key;
     uint64_t checksum;
   };
-  enum class RecordType : uint32_t { kUcode = 1, kModification = 2 };
+  enum class RecordType : uint32_t { kUcode = 1, kModification = 2, kPipeline = 3 };
   struct RecordHeader {
     uint32_t magic;
     RecordType type;
@@ -99,6 +106,7 @@ class ShaderStorage {
 
   std::FILE* file_ = nullptr;
   std::unordered_map<uint64_t, std::unordered_set<uint64_t>> stored_;
+  std::unordered_set<uint64_t> stored_pipelines_;
 };
 
 }  // namespace rex::graphics::d3d11

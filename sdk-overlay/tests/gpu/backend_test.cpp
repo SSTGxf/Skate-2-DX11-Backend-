@@ -1451,6 +1451,50 @@ Outputs SceneManyDraws(Gpu& gpu) {
   return {color};
 }
 
+// The same resolve again can be skipped, but only while the memory still has its result.
+Outputs SceneRepeatedResolve(Gpu& gpu) {
+  BeginScene(gpu);
+  constexpr uint32_t kBytes = kSize * kSize * 4;
+  const uint32_t address = gpu.Allocate(kBytes * 2);
+  auto draw = [&](const std::array<float, 4>& color) {
+    DrawVertices(gpu, PrimitiveType::kRectangleList,
+                 SolidRectangle(-1.0f, 1.0f, 1.0f, -1.0f, 0.5f, color));
+  };
+  auto resolve = [&](uint32_t offset) {
+    gpu.Resolve(address + offset, kSize, kSize, kSize, kSize, ColorFormat::k_8_8_8_8, {});
+    gpu.Submit();
+  };
+  auto count_wrong = [&](uint32_t offset, uint32_t size, uint32_t expected) {
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < size; i += 4) {
+      wrong += gpu.Read32(address + offset + i) != expected;
+    }
+    return wrong;
+  };
+  draw({1.0f, 0.0f, 0.0f, 1.0f});
+  resolve(0);
+  resolve(0);
+  CHECK_SCENE(!count_wrong(0, kBytes, kRed8), "%08X", gpu.Read32(address));
+  // Changed by the CPU.
+  for (uint32_t i = 0; i < kBytes; i += 1024) {
+    gpu.Write32(address + i, 0x12345678);
+  }
+  resolve(0);
+  CHECK_SCENE(!count_wrong(0, kBytes, kRed8), "%08X after writing", gpu.Read32(address));
+  // Different contents.
+  draw({0.0f, 1.0f, 0.0f, 1.0f});
+  resolve(0);
+  CHECK_SCENE(!count_wrong(0, kBytes, kGreen8), "%08X after drawing", gpu.Read32(address));
+  // Partially overwritten by another resolve.
+  draw({0.0f, 0.0f, 1.0f, 1.0f});
+  resolve(kBytes / 2);
+  CHECK_SCENE(!count_wrong(0, kBytes / 2, kGreen8) && !count_wrong(kBytes / 2, kBytes, kBlue8),
+              "%08X %08X", gpu.Read32(address), gpu.Read32(address + kBytes / 2));
+  resolve(0);
+  CHECK_SCENE(!count_wrong(0, kBytes / 2 * 3, kBlue8), "%08X", gpu.Read32(address));
+  return {{address, kBytes * 2}};
+}
+
 //
 // EDRAM contents changing the owner. Compared between the optimizations and the backends.
 //
@@ -2196,6 +2240,7 @@ const Scene kScenes[] = {
     {"memexport_pixel", ScenePixelMemExport, 0, 0.0},
     {"memexport_to_vertices", SceneMemExportToVertices, 0, 0.0},
     {"many_draws", SceneManyDraws, 1, 0.0},
+    {"repeated_resolve", SceneRepeatedResolve, 1, 0.0},
     {"edram_frame", SceneEdramFrame, 0, 0.0},
     {"edram_aspects_1x", [](Gpu& g) { return SceneEdramAspects(g, MsaaSamples::k1X); }, 0, 0.0},
     {"edram_aspects_4x", [](Gpu& g) { return SceneEdramAspects(g, MsaaSamples::k4X); }, 0, 0.0},

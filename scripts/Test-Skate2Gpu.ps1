@@ -41,7 +41,7 @@ function Invoke-Test([string]$Name, [string]$Program, [string[]]$Arguments, [boo
     $text = $stdout.Result + $stderr.Result
     [IO.File]::WriteAllText($log, $text)
     $passed = -not $timedOut -and $process.ExitCode -eq 0
-    $lines = @($text -split "`r?`n" | Where-Object { $_ -match 'FAILED|FATAL|MISSING|Failed|scenes passed|comparison failures|^Passed|window test|Direct3D 10 interface|Direct3D 11 device' })
+    $lines = @($text -split "`r?`n" | Where-Object { $_ -match 'FAILED|FATAL|MISSING|Failed|scenes passed|comparison failures|^Passed|window test|Direct3D 10 interface|presents with the overlay|Direct3D 11 device' })
     Write-Host ("{0} {1}" -f $(if ($passed) { 'PASS' } elseif ($Required) { 'FAIL' } else { 'INFO' }), $Name)
     $lines | Select-Object -First 25 | ForEach-Object { Write-Host "     $_" }
     if (-not $passed) { Write-Host "     exit code $($process.ExitCode)$(if ($timedOut) { ', timed out' }), see $log" }
@@ -79,16 +79,21 @@ foreach ($scale in $Scales) {
         if ($Warp) { $d3d12 += '--d3d12_tiled_shared_memory=false' }
         Invoke-Test "d3d12-rtv-${scale}x" 'gpu_backend_test.exe' ($d3d12 + @('--render_target_path_d3d12=rtv', "--test_output=out-d3d12-rtv-${scale}x")) $false
         if (-not $Warp) { Invoke-Test "d3d12-rov-${scale}x" 'gpu_backend_test.exe' ($d3d12 + @('--render_target_path_d3d12=rov', "--test_output=out-d3d12-rov-${scale}x")) $false }
-        Invoke-Test "compare-rtv-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rtv-${scale}x,out-d3d11-${scale}x", '--test_compare_backends=true')
-        Invoke-Test "compare-rtv-optimized-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rtv-${scale}x,out-d3d11-optimized-${scale}x", '--test_compare_backends=true')
+        # Direct3D 12 still has the original resolve of 4x multisampled depth, which reads some
+        # pixels from the wrong row.
+        Invoke-Test "d3d11-like-d3d12-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_contiguous_depth_resolve=false', "--test_output=out-d3d11-like-d3d12-${scale}x"))
+        Invoke-Test "d3d11-like-d3d12-optimized-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_contiguous_depth_resolve=false', '--d3d11_optimizations=all', "--test_output=out-d3d11-like-d3d12-optimized-${scale}x"))
+        Invoke-Test "compare-rtv-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rtv-${scale}x,out-d3d11-like-d3d12-${scale}x", '--test_compare_backends=true')
+        Invoke-Test "compare-rtv-optimized-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rtv-${scale}x,out-d3d11-like-d3d12-optimized-${scale}x", '--test_compare_backends=true')
         # The two paths of Direct3D 12 themselves have differences, such as in blending precision.
-        if (-not $Warp) { Invoke-Test "compare-rov-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rov-${scale}x,out-d3d11-${scale}x", '--test_compare_backends=true') $false }
+        if (-not $Warp) { Invoke-Test "compare-rov-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d12-rov-${scale}x,out-d3d11-like-d3d12-${scale}x", '--test_compare_backends=true') $false }
     }
 }
 # Each optimization alone, and everything without it, where the EDRAM contents change the owner.
 Invoke-Test 'd3d11-edram' 'gpu_backend_test.exe' (@("--d3d11_adapter=$adapterIndex") + @('--test_backend=d3d11', '--test_filter=edram', '--test_output=out-edram'))
-foreach ($name in 'clear', 'overwrite', 'lazy', 'stencil', 'known', 'batching', 'extent', 'resolve', 'shaders', 'memory') {
+foreach ($name in 'clear', 'overwrite', 'lazy', 'stencil', 'known', 'batching', 'extent', 'resolve', 'shaders', 'memory', 'direct', 'readahead', 'cbuffers', 'prewarm', 'repeat', 'v0.2') {
     foreach ($set in $name, "all,-$name") {
+        if ($set -eq 'all,-v0.2') { continue }
         $id = $set -replace ',-', '-without-'
         Invoke-Test "d3d11-edram-$id" 'gpu_backend_test.exe' (@("--d3d11_adapter=$adapterIndex") + @('--test_backend=d3d11', '--test_filter=edram', "--d3d11_optimizations=$set", '--test_output=out-edram-set'))
         Invoke-Test "compare-edram-$id" 'gpu_backend_test.exe' @('--test_filter=edram', '--test_compare=out-edram,out-edram-set')
@@ -119,11 +124,20 @@ Write-Host ("{0} d3d11-storage-used" -f $(if ($storagePassed) { 'PASS' } else { 
 # With the least memory: everything not needed for a frame is evicted.
 Invoke-Test 'd3d11-memory-budget' 'gpu_backend_test.exe' @('--d3d11_optimizations=all', '--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_memory_budget_mb=1')
 Invoke-Test 'd3d11-window' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=120')
+# FSR 1.0 in the presenter, with each set of shaders.
+foreach ($path in 'pixel', 'compute', 'compute16') {
+    Invoke-Test "d3d11-window-fsr-$path" 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=30', '--d3d11_fsr=true', "--d3d11_fsr_path=$path")
+    $fsrLog = Join-Path $ReportDirectory "d3d11-window-fsr-$path.log"
+    $fsrPassed = (Test-Path -LiteralPath $fsrLog) -and (Get-Content -LiteralPath $fsrLog -Raw) -match 'FSR 1\.0 from'
+    $rows.Add([ordered]@{ Name = "d3d11-window-fsr-$path-used"; Passed = [bool]$fsrPassed; Required = $true })
+    Write-Host ("{0} d3d11-window-fsr-{1}-used" -f $(if ($fsrPassed) { 'PASS' } else { 'FAIL' }), $path)
+}
 # Overlays draw from inside of Present, which must not affect what the game draws.
 Invoke-Test 'd3d11-overlay' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=200', '--test_overlay=true', '--d3d11_present_measure_overlay=true', '--d3d11_optimizations=all')
 $overlayLog = Join-Path $ReportDirectory 'd3d11-overlay.log'
 $overlayPassed = (Test-Path -LiteralPath $overlayLog) -and (Get-Content -LiteralPath $overlayLog -Raw) -match 'overlay test draws'
 $rows.Add([ordered]@{ Name = 'd3d11-overlay-noticed'; Passed = $overlayPassed; Required = $true; ExitCode = 0; Summary = @() })
+if (Test-Path -LiteralPath $overlayLog) { Select-String -LiteralPath $overlayLog -Pattern 'overlay' | Select-Object -First 5 | ForEach-Object { Write-Host "     $($_.Line)" } }
 Write-Host ("{0} d3d11-overlay-noticed" -f $(if ($overlayPassed) { 'PASS' } else { 'FAIL' }))
 # An adapter that doesn't exist must be an error, not a switch to another adapter or API.
 Invoke-Test 'd3d11-no-fallback' 'gpu_backend_test.exe' @('--test_backend=d3d11', '--d3d11_adapter=31') $false

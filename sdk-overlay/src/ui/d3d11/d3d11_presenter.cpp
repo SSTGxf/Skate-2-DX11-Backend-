@@ -42,6 +42,19 @@ REXCVAR_DEFINE_INT32(d3d11_max_frame_latency, 0, "UI/D3D11",
     .range(0, 16)
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+REXCVAR_DEFINE_BOOL(d3d11_fsr, false, "UI/D3D11",
+                    "Upscale the image to the window with AMD FidelityFX Super Resolution 1.0 "
+                    "instead of bilinear filtering. By itself, doesn't make the game render less");
+REXCVAR_DEFINE_BOOL(d3d11_fsr_rcas, true, "UI/D3D11", "Sharpen the image after FSR upscaling");
+REXCVAR_DEFINE_DOUBLE(d3d11_fsr_sharpness, 0.2, "UI/D3D11",
+                      "Reduction of the sharpness of FSR in stops, 0 is the sharpest")
+    .range(0.0, 2.0);
+REXCVAR_DEFINE_STRING(d3d11_fsr_path, "pixel", "UI/D3D11",
+                      "What FSR upscaling is done with, pixel or compute shaders. The result is "
+                      "the same, only the speed differs between GPUs")
+    .allowed({"pixel", "compute", "compute16"})
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 REXCVAR_DEFINE_BOOL(d3d11_present_measure_overlay, false, "UI/D3D11",
                     "For testing, look for overlays drawing even if no known one is loaded")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
@@ -525,11 +538,12 @@ bool D3D11Presenter::AwaitPresentQueue(uint32_t timeout_ms) {
 bool D3D11Presenter::BeginOverlayMeasurement(ID3D11DeviceContext* context) {
   // Presenting draws nothing by itself, so everything drawn during it is by an overlay. Whether
   // one works can't be known in another way: being loaded doesn't mean it draws.
-  constexpr uint32_t kSamplePeriod = 30;
+  const bool is_test = REXCVAR_GET(d3d11_present_measure_overlay);
+  const uint32_t kSamplePeriod = is_test ? 5 : 30;
   constexpr uint32_t kSamplesPerAttempt = 5;
   const uint32_t present_index = overlay_present_count_++;
   if (!overlay_name_) {
-    if (present_index % 60 != 59) {
+    if (!is_test && present_index % 60 != 59) {
       return false;
     }
     // Loaded by the overlay itself, at any time.
@@ -537,7 +551,7 @@ bool D3D11Presenter::BeginOverlayMeasurement(ID3D11DeviceContext* context) {
       overlay_name_ = "RivaTuner Statistics Server";
     } else if (GetModuleHandleW(L"GameOverlayRenderer64.dll")) {
       overlay_name_ = "Steam";
-    } else if (REXCVAR_GET(d3d11_present_measure_overlay)) {
+    } else if (is_test) {
       overlay_name_ = "test";
     } else {
       return false;
@@ -619,6 +633,9 @@ HRESULT D3D11Presenter::ExecuteAndPresent(ID3D11CommandList* command_list, UINT 
             provider_.GetPresentContextState(), &command_processor_state);
       }
       if (command_list) {
+        if (fsr_) {
+          fsr_->UpdateStatistics(context);
+        }
         context->ExecuteCommandList(command_list, TRUE);
         command_list = nullptr;
       }
@@ -705,6 +722,62 @@ Presenter::PaintResult D3D11Presenter::PaintAndPresentImpl(bool execute_ui_drawe
         guest_output_properties, paint_context_.swap_chain_width, paint_context_.swap_chain_height,
         D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION, D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION,
         guest_output_paint_config);
+
+    stats_input_size_.store(uint64_t(guest_output_properties.frontbuffer_width) << 32 |
+                                guest_output_properties.frontbuffer_height,
+                            std::memory_order_relaxed);
+    if (guest_output_flow.effect_count == 1 && fsr_ && REXCVAR_GET(d3d11_fsr)) {
+      const std::pair<uint32_t, uint32_t>& output_size = guest_output_flow.effect_output_sizes[0];
+      stats_output_size_.store(uint64_t(output_size.first) << 32 | output_size.second,
+                               std::memory_order_relaxed);
+      D3D11Fsr::Settings fsr_settings;
+      fsr_settings.path = fsr_path_;
+      fsr_settings.is_rcas_enabled = REXCVAR_GET(d3d11_fsr_rcas);
+      fsr_settings.sharpness = float(std::clamp(REXCVAR_GET(d3d11_fsr_sharpness), 0.0, 2.0));
+      if (D3D11Fsr::IsUseful(guest_output_properties.frontbuffer_width,
+                             guest_output_properties.frontbuffer_height, output_size.first,
+                             output_size.second, fsr_settings)) {
+        context->ClearRenderTargetView(back_buffer_rtv, kBackBufferClearColor);
+        back_buffer_cleared = true;
+        if (fsr_->Draw(context,
+                       {guest_output_srv.Get(), guest_output_properties.frontbuffer_width,
+                        guest_output_properties.frontbuffer_height},
+                       {back_buffer_rtv, guest_output_flow.output_x, guest_output_flow.output_y,
+                        output_size.first, output_size.second},
+                       fsr_settings)) {
+          if (logged_fsr_output_size_ != output_size) {
+            logged_fsr_output_size_ = output_size;
+            REXLOG_INFO("D3D11Presenter: FSR 1.0 from {}x{} to {}x{} ({:.2f}x), {}, {}",
+                        guest_output_properties.frontbuffer_width,
+                        guest_output_properties.frontbuffer_height, output_size.first,
+                        output_size.second,
+                        std::max(float(output_size.first) /
+                                     float(guest_output_properties.frontbuffer_width),
+                                 float(output_size.second) /
+                                     float(guest_output_properties.frontbuffer_height)),
+                        fsr_settings.is_rcas_enabled
+                            ? fmt::format("RCAS with the sharpness {:.2f}", fsr_settings.sharpness)
+                            : "no RCAS",
+                        fsr_path_ == D3D11Fsr::Path::kPixel ? "pixel shaders" : "compute shaders");
+          }
+          // Nothing else to draw.
+          guest_output_flow.effect_count = 0;
+        } else if (!is_fsr_failure_logged_) {
+          is_fsr_failure_logged_ = true;
+          REXLOG_ERROR("D3D11Presenter: FSR failed, using bilinear filtering");
+        }
+      }
+    } else {
+      if (guest_output_flow.effect_count) {
+        const std::pair<uint32_t, uint32_t>& output_size =
+            guest_output_flow.effect_output_sizes[guest_output_flow.effect_count - 1];
+        stats_output_size_.store(uint64_t(output_size.first) << 32 | output_size.second,
+                                 std::memory_order_relaxed);
+      }
+      if (fsr_) {
+        fsr_->ReleaseTextures();
+      }
+    }
 
     // Check if all guest output paint effects are supported by the
     // implementation. Unlike Direct3D 12 pipelines, pixel shaders don't depend
@@ -977,6 +1050,15 @@ bool D3D11Presenter::InitializeSurfaceIndependent() {
   }
 
   ID3D11Device* device = provider_.GetDevice();
+
+  fsr_ = std::make_unique<D3D11Fsr>();
+  if (!fsr_->Initialize(device)) {
+    fsr_.reset();
+  }
+  const std::string fsr_path = REXCVAR_GET(d3d11_fsr_path);
+  fsr_path_ = fsr_path == "compute"     ? D3D11Fsr::Path::kCompute8x8
+              : fsr_path == "compute16" ? D3D11Fsr::Path::kCompute16x16
+                                        : D3D11Fsr::Path::kPixel;
 
   // Guest output painting shaders.
   if (FAILED(device->CreateVertexShader(shaders::guest_output_triangle_strip_rect_vs,

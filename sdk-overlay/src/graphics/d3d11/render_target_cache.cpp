@@ -38,6 +38,11 @@ REXCVAR_DEFINE_BOOL(d3d11_stencil_transfer_scan, false, "GPU/D3D11",
                     "used before transferring stencil between render targets, to skip the passes of "
                     "the others")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(d3d11_contiguous_depth_resolve, true, "GPU/D3D11",
+                    "Read the right samples when resolving 4x multisampled depth. The original "
+                    "shader, still used in Direct3D 12, takes 4 of every 40 pixels from the row "
+                    "below. Disabling this is only for comparing with Direct3D 12")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // Off until validated on the hardware, see docs/D3D11_OPTIMIZATIONS.md of the title.
 REXCVAR_DEFINE_STRING(d3d11_optimizations, "none", "GPU/D3D11",
                       "Optional optimizations: none, all, or names separated with commas (clear, "
@@ -60,6 +65,7 @@ using Microsoft::WRL::ComPtr;
 
 // Converted to shader model 5.0 during initialization.
 namespace shaders {
+#include "../shaders/bytecode/d3d11_5_0/resolve_direct_cs.h"
 #include "../shaders/bytecode/d3d12_5_1/host_depth_store_1xmsaa_cs.h"
 #include "../shaders/bytecode/d3d12_5_1/host_depth_store_2xmsaa_cs.h"
 #include "../shaders/bytecode/d3d12_5_1/host_depth_store_4xmsaa_cs.h"
@@ -122,6 +128,23 @@ enum : uint32_t {
 };
 
 constexpr uint32_t kSmallConstantsSize = 16;
+#define REX_RESOLVE_DIRECT(speed, source, samples)                                  \
+  {{shaders::resolve_direct_##speed##_##source##_##samples##_cs,                    \
+    sizeof(shaders::resolve_direct_##speed##_##source##_##samples##_cs)},           \
+   {shaders::resolve_direct_##speed##_##source##_##samples##_scaled_cs,             \
+    sizeof(shaders::resolve_direct_##speed##_##source##_##samples##_scaled_cs)}}
+#define REX_RESOLVE_DIRECT_COLOR(speed, samples)      \
+  REX_RESOLVE_DIRECT(speed, 8_8_8_8, samples),        \
+      REX_RESOLVE_DIRECT(speed, 2_10_10_10, samples), \
+      REX_RESOLVE_DIRECT(speed, uint2, samples), REX_RESOLVE_DIRECT(speed, uint1, samples)
+// By [fast][multisampled][DirectSource][scaled].
+constexpr ShaderCode kResolveDirectShaders[2][2][5][2] = {
+    {{REX_RESOLVE_DIRECT_COLOR(full, 1x), {}}, {REX_RESOLVE_DIRECT_COLOR(full, ms), {}}},
+    {{REX_RESOLVE_DIRECT_COLOR(fast, 1x), REX_RESOLVE_DIRECT(fast, d24s8, 1x)},
+     {REX_RESOLVE_DIRECT_COLOR(fast, ms), REX_RESOLVE_DIRECT(fast, d24s8, ms)}}};
+#undef REX_RESOLVE_DIRECT_COLOR
+#undef REX_RESOLVE_DIRECT
+
 constexpr uint32_t kLargeConstantsSize = 64;
 static_assert(sizeof(draw_util::ResolveCopyShaderConstants) <= kLargeConstantsSize);
 
@@ -282,6 +305,24 @@ bool D3D11RenderTargetCache::Initialize() {
                                draw_util::resolve_copy_shader_info[i].debug_name)) {
       Shutdown();
       return false;
+    }
+  }
+  contiguous_depth_ = REXCVAR_GET(d3d11_contiguous_depth_resolve);
+  if (optimizations_.direct) {
+    static_assert(std::size(kResolveDirectShaders[0][0]) == size_t(DirectSource::kCount));
+    for (size_t fast = 0; fast < 2; ++fast) {
+      for (size_t multisampled = 0; multisampled < 2; ++multisampled) {
+        for (size_t source = 0; source < size_t(DirectSource::kCount); ++source) {
+          const ShaderCode& shader =
+              kResolveDirectShaders[fast][multisampled][source][size_t(IsDrawResolutionScaled())];
+          // Without a shader, the usual way is taken.
+          if (shader.code && FAILED(device->CreateComputeShader(
+                                 shader.code, shader.size, nullptr,
+                                 &resolve_direct_shaders_[fast][multisampled][source]))) {
+            REXGPU_WARN("D3D11RenderTargetCache: Failed to create a direct resolve shader");
+          }
+        }
+      }
     }
   }
   for (size_t i = 0; i < std::size(kHostDepthStoreShaders); ++i) {
@@ -471,6 +512,7 @@ void D3D11RenderTargetCache::Shutdown(bool from_destructor) {
   tracker_.reset();
   tracked_render_targets_.clear();
   dumped_tiles_ = {};
+  done_resolves_.clear();
   dump_shaders_.clear();
   transfer_shaders_.clear();
   clear_uint_ps_.Reset();
@@ -501,6 +543,13 @@ void D3D11RenderTargetCache::Shutdown(bool from_destructor) {
   stencil_scan_buffer_.Reset();
   for (auto& shader : host_depth_store_shaders_) {
     shader.Reset();
+  }
+  for (auto& shaders_by_samples : resolve_direct_shaders_) {
+    for (auto& shaders_by_source : shaders_by_samples) {
+      for (auto& shader : shaders_by_source) {
+        shader.Reset();
+      }
+    }
   }
   for (auto& shader : resolve_copy_shaders_) {
     shader.Reset();
@@ -573,6 +622,7 @@ void D3D11RenderTargetCache::DestroyUnusedRenderTargetsIfNeeded() {
           tracker_->RemoveTarget(render_target.tracked_);
           tracked_render_targets_[render_target.tracked_] = nullptr;
         }
+        done_resolves_.clear();
         for (DumpedTile& tile : dumped_tiles_) {
           if (tile.render_target == &render_target) {
             tile = {};
@@ -828,6 +878,7 @@ bool D3D11RenderTargetCache::Resolve(const memory::Memory& memory,
 
   // Copying.
   bool copied = false;
+  bool is_repeated = false;
   if (resolve_info.copy_dest_extent_length) {
     draw_util::ResolveCopyShaderConstants copy_shader_constants;
     uint32_t copy_group_count_x, copy_group_count_y;
@@ -838,6 +889,13 @@ bool D3D11RenderTargetCache::Resolve(const memory::Memory& memory,
     if (copy_shader != draw_util::ResolveCopyShaderIndex::kUnknown) {
       const draw_util::ResolveCopyShaderInfo& copy_shader_info =
           draw_util::resolve_copy_shader_info[size_t(copy_shader)];
+
+      if (contiguous_depth_) {
+        // The original shader for 4x multisampling assumes that 8 pixels, so 16 samples, are
+        // contiguous, but the 40-sample halves of depth tiles are exchanged. So depth is dumped in
+        // the order of color when it's going to be read as depth.
+        copy_shader_constants.dest_relative.edram_info.is_depth = 0;
+      }
 
       // Dump the current contents of the render targets owning the affected
       // range to edram_buffer_.
@@ -851,15 +909,70 @@ bool D3D11RenderTargetCache::Resolve(const memory::Memory& memory,
         REXGPU_INFO("EDRAM trace: resolve from {}, {} x {} tiles, pitch {}", dump_base,
                     dump_row_length_used, dump_rows, dump_pitch);
       }
-      if (!DumpRenderTargets(dump_base, dump_row_length_used, dump_rows, dump_pitch)) {
+      DirectResolve direct;
+      const bool is_direct =
+          optimizations_.direct && GetDirectResolve(resolve_info, copy_shader, dump_base,
+                                                    dump_row_length_used, dump_rows, dump_pitch,
+                                                    direct);
+      if (IsTracing()) {
+        REXGPU_INFO(
+            "EDRAM trace: resolve to {:08X} + {:X}, shader {}, format {} to {}, sample select {}, {}",
+            resolve_info.copy_dest_extent_start, resolve_info.copy_dest_extent_length,
+            copy_shader_info.debug_name,
+            uint32_t(copy_shader_constants.dest_relative.edram_info.format),
+            uint32_t(resolve_info.copy_dest_info.copy_dest_format),
+            uint32_t(resolve_info.copy_dest_coordinate_info.copy_sample_select),
+            is_direct ? "direct" : "through the EDRAM buffer");
+      }
+      // The same from the same contents, and nothing has been written there since then. The
+      // textures loaded from there also stay valid. With resolution scaling, there's other memory
+      // that's not checked here.
+      DoneResolve done_resolve;
+      if (optimizations_.repeat && is_direct && !IsDrawResolutionScaled()) {
+        done_resolve.constants = copy_shader_constants;
+        done_resolve.shader = copy_shader;
+        done_resolve.source = direct.source;
+        done_resolve.content_serial = direct.source->content_serial_;
+        done_resolve.height_div_8 = resolve_info.height_div_8;
+        done_resolve.extent_start = resolve_info.copy_dest_extent_start;
+        done_resolve.extent_length = resolve_info.copy_dest_extent_length;
+        is_repeated = std::any_of(
+                          done_resolves_.begin(), done_resolves_.end(),
+                          [&](const DoneResolve& other) {
+                            return !std::memcmp(&other.constants, &done_resolve.constants,
+                                                sizeof(other.constants)) &&
+                                   other.shader == done_resolve.shader &&
+                                   other.source == done_resolve.source &&
+                                   other.content_serial == done_resolve.content_serial &&
+                                   other.height_div_8 == done_resolve.height_div_8;
+                          }) &&
+                      shared_memory.IsWholeRangeGpuWritten(done_resolve.extent_start,
+                                                           done_resolve.extent_length);
+      }
+      if (is_repeated) {
+        ++statistics_.resolves_repeated;
+      } else if (!is_direct &&
+          !DumpRenderTargets(dump_base, dump_row_length_used, dump_rows, dump_pitch,
+                             resolve_info.IsCopyingDepth())) {
         REXGPU_ERROR("D3D11RenderTargetCache: Failed to dump host render targets for a resolve");
         return false;
+      }
+
+      if (!is_repeated) {
+        const uint32_t extent_start = resolve_info.copy_dest_extent_start;
+        const uint32_t extent_end = extent_start + resolve_info.copy_dest_extent_length;
+        std::erase_if(done_resolves_, [&](const DoneResolve& other) {
+          return other.extent_start < extent_end &&
+                 other.extent_start + other.extent_length > extent_start;
+        });
       }
 
       // Get the memory to write to - the whole shared memory at 1x1 resolution
       // scale, or a buffer beginning at the destination base when scaled.
       ID3D11UnorderedAccessView* dest_uav = nullptr;
-      if (IsDrawResolutionScaled()) {
+      if (is_repeated) {
+        // Not needed.
+      } else if (IsDrawResolutionScaled()) {
         dest_uav = texture_cache.GetScaledResolveUAV(
             resolve_info.copy_dest_base,
             resolve_info.copy_dest_extent_start - resolve_info.copy_dest_base +
@@ -879,23 +992,51 @@ bool D3D11RenderTargetCache::Resolve(const memory::Memory& memory,
                                 sizeof(copy_shader_constants.dest_relative))
               : UploadConstants(constants_large_.Get(), &copy_shader_constants,
                                 sizeof(copy_shader_constants));
-      if (dest_uav && constants_uploaded) {
+      if (is_direct) {
+        constants_uploaded &= UploadConstants(constants_small_[kDumpCbufferPitches].Get(),
+                                              direct.source_offset, 4 * sizeof(uint32_t));
+      }
+      if (is_repeated) {
+        copied = true;
+      } else if (dest_uav && constants_uploaded) {
         // The destination may be bound for reading by the previous draw.
         command_processor_.UnbindSharedMemoryFromGraphics();
-        ID3D11Buffer* constants = constants_large_.Get();
-        context->CSSetShader(resolve_copy_shaders_[size_t(copy_shader)].Get(), nullptr, 0);
-        context->CSSetConstantBuffers(0, 1, &constants);
-        context->CSSetShaderResources(0, 1, &source_srv);
+        ID3D11Buffer* constants[2] = {constants_large_.Get(),
+                                      constants_small_[kDumpCbufferPitches].Get()};
+        ID3D11ShaderResourceView* srvs[2] = {source_srv};
+        const uint32_t binding_count = is_direct ? 2 : 1;
+        if (is_direct) {
+          srvs[0] = direct.source->srv();
+          srvs[1] = direct.source->srv_stencil();
+          // The source may be the current render target.
+          context->OMSetRenderTargets(0, nullptr, nullptr);
+          InvalidateRenderTargetBindings();
+          ++statistics_.resolves_direct;
+        }
+        context->CSSetShader(
+            is_direct ? direct.shader : resolve_copy_shaders_[size_t(copy_shader)].Get(), nullptr,
+            0);
+        context->CSSetConstantBuffers(0, binding_count, constants);
+        context->CSSetShaderResources(0, binding_count, srvs);
         context->CSSetUnorderedAccessViews(0, 1, &dest_uav, nullptr);
         command_processor_.CountDispatch();
         context->Dispatch(copy_group_count_x, copy_group_count_y, 1);
-        command_processor_.UnbindComputeResources(1, 1, 1);
+        command_processor_.UnbindComputeResources(binding_count, 1, binding_count);
         command_processor_.InvalidateGuestDrawState();
         ++statistics_.resolve_copies;
 
         // Invalidate textures and mark the range as scaled if needed.
         texture_cache.MarkRangeAsResolved(resolve_info.copy_dest_extent_start,
                                           resolve_info.copy_dest_extent_length);
+        shared_memory.OnResolved(resolve_info.copy_dest_extent_start,
+                                 resolve_info.copy_dest_extent_length);
+        if (done_resolve.source) {
+          constexpr size_t kMaxDoneResolveCount = 32;
+          if (done_resolves_.size() >= kMaxDoneResolveCount) {
+            done_resolves_.erase(done_resolves_.begin());
+          }
+          done_resolves_.push_back(done_resolve);
+        }
         written_address_out = resolve_info.copy_dest_extent_start;
         written_length_out = resolve_info.copy_dest_extent_length;
         copied = true;
@@ -1133,6 +1274,8 @@ DXGI_FORMAT D3D11RenderTargetCache::GetDepthSRVStencilDXGIFormat(
 }
 
 RenderTargetCache::RenderTarget* D3D11RenderTargetCache::CreateRenderTarget(RenderTargetKey key) {
+  GpuTelemetry::ScopedNanosecondTimer timer(command_processor_.telemetry(),
+                                            GpuTelemetry::kRenderTargetCreationNanoseconds);
   ID3D11Device* device = command_processor_.GetDevice();
   ID3D11DeviceContext* context = command_processor_.GetContext();
 
@@ -2112,8 +2255,128 @@ void D3D11RenderTargetCache::Fill(D3D11RenderTarget& render_target, uint64_t cle
   ++statistics_.fill_draws;
 }
 
+bool D3D11RenderTargetCache::GetDirectResolve(const draw_util::ResolveInfo& resolve_info,
+                                              draw_util::ResolveCopyShaderIndex copy_shader,
+                                              uint32_t dump_base, uint32_t dump_row_length_used,
+                                              uint32_t dump_rows, uint32_t dump_pitch,
+                                              DirectResolve& direct_out) {
+  const bool is_fast = copy_shader == draw_util::ResolveCopyShaderIndex::kFast32bpp1x2xMSAA ||
+                       copy_shader == draw_util::ResolveCopyShaderIndex::kFast32bpp4xMSAA;
+  if (!is_fast && copy_shader != draw_util::ResolveCopyShaderIndex::kFull32bpp) {
+    return false;
+  }
+  const bool is_depth = resolve_info.IsCopyingDepth();
+  const draw_util::ResolveEdramInfo& edram_info =
+      is_depth ? resolve_info.depth_edram_info : resolve_info.color_edram_info;
+  if (edram_info.format_is_64bpp) {
+    return false;
+  }
+
+  // Everything must belong to one render target.
+  GetResolveCopyRectanglesToDump(dump_base, dump_row_length_used, dump_rows, dump_pitch,
+                                 dump_rectangles_);
+  if (dump_rectangles_.size() != 1) {
+    return false;
+  }
+  const ResolveCopyDumpRectangle& rectangle = dump_rectangles_.front();
+  if (rectangle.row_first || rectangle.rows != dump_rows || rectangle.row_first_start ||
+      rectangle.row_last_end != dump_row_length_used) {
+    return false;
+  }
+  auto& source = *static_cast<D3D11RenderTarget*>(rectangle.render_target);
+  const RenderTargetKey key = source.key();
+  if (bool(key.is_depth) != is_depth || key.msaa_samples != edram_info.msaa_samples ||
+      key.GetPitchTiles() != edram_info.pitch_tiles || key.Is64bpp() ||
+      edram_info.base_tiles < key.base_tiles) {
+    return false;
+  }
+  if (!contiguous_depth_ && is_depth && key.msaa_samples >= xenos::MsaaSamples::k4X) {
+    // Would be more accurate than what's requested.
+    return false;
+  }
+
+  DirectSource direct_source;
+  if (is_depth) {
+    if (key.GetDepthFormat() != xenos::DepthRenderTargetFormat::kD24S8) {
+      return false;
+    }
+    direct_source = DirectSource::kD24S8;
+  } else {
+    const auto resolve_format = xenos::ColorRenderTargetFormat(edram_info.format);
+    switch (GetColorOwnershipTransferDXGIFormat(key.GetColorFormat())) {
+      case DXGI_FORMAT_R8G8B8A8_UNORM:
+        if (resolve_format != xenos::ColorRenderTargetFormat::k_8_8_8_8 &&
+            resolve_format != xenos::ColorRenderTargetFormat::k_8_8_8_8_GAMMA) {
+          return false;
+        }
+        direct_source = DirectSource::k8_8_8_8;
+        break;
+      case DXGI_FORMAT_R10G10B10A2_UNORM:
+        if (resolve_format != xenos::ColorRenderTargetFormat::k_2_10_10_10 &&
+            resolve_format != xenos::ColorRenderTargetFormat::k_2_10_10_10_AS_10_10_10_10) {
+          return false;
+        }
+        direct_source = DirectSource::k2_10_10_10;
+        break;
+      case DXGI_FORMAT_R16G16_UINT:
+        if (resolve_format != xenos::ColorRenderTargetFormat::k_16_16 &&
+            resolve_format != xenos::ColorRenderTargetFormat::k_16_16_FLOAT) {
+          return false;
+        }
+        direct_source = DirectSource::kUint2;
+        break;
+      case DXGI_FORMAT_R32_UINT:
+        if (resolve_format != xenos::ColorRenderTargetFormat::k_32_FLOAT) {
+          return false;
+        }
+        direct_source = DirectSource::kUint1;
+        break;
+      default:
+        return false;
+    }
+  }
+
+  // The rows of the resolve must also be rows in the render target.
+  const uint32_t tile_width =
+      xenos::kEdramTileWidthSamples >> uint32_t(key.msaa_samples >= xenos::MsaaSamples::k4X);
+  const uint32_t tile_height =
+      xenos::kEdramTileHeightSamples >> uint32_t(key.msaa_samples >= xenos::MsaaSamples::k2X);
+  const uint32_t offset_tiles = edram_info.base_tiles - key.base_tiles;
+  const uint32_t x = offset_tiles % key.GetPitchTiles() * tile_width +
+                     (resolve_info.coordinate_info.edram_offset_x_div_8 << 3);
+  const uint32_t y = offset_tiles / key.GetPitchTiles() * tile_height +
+                     (resolve_info.coordinate_info.edram_offset_y_div_8 << 3);
+  if (x + (resolve_info.coordinate_info.width_div_8 << 3) > key.GetPitchTiles() * tile_width) {
+    return false;
+  }
+
+  const bool is_multisampled = key.msaa_samples != xenos::MsaaSamples::k1X;
+  ID3D11ComputeShader* shader =
+      resolve_direct_shaders_[is_fast][is_multisampled][size_t(direct_source)].Get();
+  if (!shader) {
+    return false;
+  }
+  direct_out.shader = shader;
+  direct_out.source = &source;
+  direct_out.source_offset[0] = x * draw_resolution_scale_x();
+  direct_out.source_offset[1] = y * draw_resolution_scale_y();
+  // On the guest, bit 0 is vertical, and bit 1 is horizontal.
+  for (uint32_t i = 0; i < 4; ++i) {
+    const uint32_t host_sample =
+        key.msaa_samples >= xenos::MsaaSamples::k4X
+            ? ((i & 1) << 1) | (i >> 1)
+            : draw_util::GetD3D10SampleIndexForGuest2xMSAA(i & 1, msaa_2x_supported_);
+    direct_out.sample_map |= host_sample << (4 * i);
+  }
+  return true;
+}
+
 bool D3D11RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump_row_length_used,
-                                               uint32_t dump_rows, uint32_t dump_pitch) {
+                                               uint32_t dump_rows, uint32_t dump_pitch,
+                                               bool is_depth_read) {
+  auto swap_columns = [&](const RenderTarget* render_target) {
+    return bool(render_target->key().is_depth) != (contiguous_depth_ && is_depth_read);
+  };
   GetResolveCopyRectanglesToDump(dump_base, dump_row_length_used, dump_rows, dump_pitch,
                                  dump_rectangles_);
   if (dump_rectangles_.empty()) {
@@ -2138,12 +2401,14 @@ bool D3D11RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
     size_t count_before = dump_rectangles_.size();
     std::erase_if(dump_rectangles_, [&](const ResolveCopyDumpRectangle& rectangle) {
       const auto* render_target = static_cast<const D3D11RenderTarget*>(rectangle.render_target);
+      const bool is_swapped = swap_columns(render_target);
       bool is_dumped = true;
       for_each_tile(rectangle, [&](uint32_t tile) {
         DumpedTile& dumped_tile = dumped_tiles_[tile];
         is_dumped &= dumped_tile.render_target == render_target &&
-                     dumped_tile.content_serial == render_target->content_serial_;
-        dumped_tile = {render_target, render_target->content_serial_};
+                     dumped_tile.content_serial == render_target->content_serial_ &&
+                     dumped_tile.swap_columns == is_swapped;
+        dumped_tile = {render_target, render_target->content_serial_, is_swapped};
       });
       return is_dumped;
     });
@@ -2169,6 +2434,7 @@ bool D3D11RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
     DumpPipelineKey shader_key;
     shader_key.msaa_samples = render_target.key().msaa_samples;
     shader_key.resource_format = render_target.key().resource_format;
+    shader_key.swap_columns = swap_columns(&render_target);
     shader_key.is_depth = render_target.key().is_depth;
     dump_invocations_.emplace_back(rectangle, shader_key);
   }

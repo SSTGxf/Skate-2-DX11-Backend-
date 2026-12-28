@@ -484,16 +484,26 @@ index d26cd4fb..a8dab75b 100644
    Texture* texture_used_first_ = nullptr;
    Texture* texture_used_last_ = nullptr;
 diff --git a/include/rex/graphics/shared_memory.h b/include/rex/graphics/shared_memory.h
-index 4d85a2b5..57a48cdc 100644
+index 4d85a2b5..768b80ae 100644
 --- a/include/rex/graphics/shared_memory.h
 +++ b/include/rex/graphics/shared_memory.h
-@@ -126,6 +126,10 @@ class SharedMemory {
+@@ -126,6 +126,20 @@ class SharedMemory {
    virtual bool AllocateSparseHostGpuMemoryRange(uint32_t offset_allocations,
                                                  uint32_t length_allocations);
  
++  // Called for everything that's going to be read by the GPU.
++  virtual void OnRangeRequested(uint32_t start, uint32_t length) {}
++
 +  // Whether the buffer has something in the range that was written by the GPU, and may be
 +  // different than what the CPU sees.
 +  bool IsRangeGpuWritten(uint32_t start, uint32_t length);
++
++  // Whether every page of the range still has what the GPU has written to it.
++  bool IsWholeRangeGpuWritten(uint32_t start, uint32_t length);
++
++  // The number of pages from the one specified, up to the maximum, that aren't in sync with the
++  // guest memory.
++  uint32_t GetInvalidPageCount(uint32_t page_first, uint32_t page_count_maximum);
 +
    // Mark the memory range as updated and protect it.
    void MakeRangeValid(uint32_t start, uint32_t length, bool written_by_gpu);
@@ -1307,10 +1317,10 @@ index ec756d33..04277981 100644
    if (backend == "any" || backend == "vulkan") {
      return new rex::graphics::vulkan::VulkanGraphicsSystem();
 diff --git a/src/graphics/shared_memory.cpp b/src/graphics/shared_memory.cpp
-index ec0df7c8..1c1c0565 100644
+index ec0df7c8..d849d86d 100644
 --- a/src/graphics/shared_memory.cpp
 +++ b/src/graphics/shared_memory.cpp
-@@ -280,6 +280,21 @@ bool SharedMemory::AllocateSparseHostGpuMemoryRange(uint32_t offset_allocations,
+@@ -280,6 +280,50 @@ bool SharedMemory::AllocateSparseHostGpuMemoryRange(uint32_t offset_allocations,
    return false;
  }
  
@@ -1329,9 +1339,46 @@ index ec0df7c8..1c1c0565 100644
 +  return false;
 +}
 +
++bool SharedMemory::IsWholeRangeGpuWritten(uint32_t start, uint32_t length) {
++  if (!length || start >= kBufferSize || kBufferSize - start < length) {
++    return false;
++  }
++  const uint32_t page_first = start >> page_size_log2_;
++  const uint32_t page_last = (start + length - 1) >> page_size_log2_;
++  auto global_lock = global_critical_region_.Acquire();
++  for (uint32_t page = page_first; page <= page_last; ++page) {
++    if (!(system_page_flags_valid_and_gpu_written_[page >> 6] & (uint64_t(1) << (page & 63)))) {
++      return false;
++    }
++  }
++  return true;
++}
++
++uint32_t SharedMemory::GetInvalidPageCount(uint32_t page_first, uint32_t page_count_maximum) {
++  const uint32_t page_total = kBufferSize >> page_size_log2_;
++  auto global_lock = global_critical_region_.Acquire();
++  uint32_t count = 0;
++  while (count < page_count_maximum && page_first + count < page_total) {
++    const uint32_t page = page_first + count;
++    if (system_page_flags_valid_[page >> 6] & (uint64_t(1) << (page & 63))) {
++      break;
++    }
++    ++count;
++  }
++  return count;
++}
++
  void SharedMemory::MakeRangeValid(uint32_t start, uint32_t length, bool written_by_gpu) {
    if (length == 0 || start >= kBufferSize) {
      return;
+@@ -384,6 +428,7 @@ bool SharedMemory::RequestRanges(const std::pair<uint32_t, uint32_t>* ranges, si
+   merged_ranges.resize(merged_write + 1);
+ 
+   for (const std::pair<uint32_t, uint32_t>& range : merged_ranges) {
++    OnRangeRequested(range.first, range.second);
+     if (!EnsureHostGpuMemoryAllocated(range.first, range.second)) {
+       return false;
+     }
 diff --git a/src/system/CMakeLists.txt b/src/system/CMakeLists.txt
 index 306d4ae6..61795fe9 100644
 --- a/src/system/CMakeLists.txt
@@ -1383,16 +1430,17 @@ index 754fa138..2eefab03 100644
    info.struct_size = sizeof(GpuCreateInfo);
    info.backend = backend_str.c_str();
 diff --git a/src/ui/CMakeLists.txt b/src/ui/CMakeLists.txt
-index 5bd3dc55..9435e9b2 100644
+index 5bd3dc55..a30edc5f 100644
 --- a/src/ui/CMakeLists.txt
 +++ b/src/ui/CMakeLists.txt
-@@ -63,6 +63,15 @@ if(REXGLUE_USE_D3D12)
+@@ -63,6 +63,16 @@ if(REXGLUE_USE_D3D12)
      )
  endif()
  
 +# D3D11 UI backend
 +if(REXGLUE_USE_D3D11)
 +    set(REXUI_D3D11_SOURCES
++        d3d11/d3d11_fsr.cpp
 +        d3d11/d3d11_immediate_drawer.cpp
 +        d3d11/d3d11_presenter.cpp
 +        d3d11/d3d11_provider.cpp
@@ -1402,7 +1450,7 @@ index 5bd3dc55..9435e9b2 100644
  # Platform-specific sources (windowing itself is SDL3, platform-independent)
  if(WIN32)
      set(REXUI_PLATFORM_SOURCES
-@@ -93,6 +102,10 @@ if(REXGLUE_USE_D3D12)
+@@ -93,6 +103,10 @@ if(REXGLUE_USE_D3D12)
      list(APPEND REXUI_SOURCES ${REXUI_D3D12_SOURCES})
  endif()
  

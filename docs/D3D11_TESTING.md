@@ -22,7 +22,7 @@ The runs of the game are in the [README](../README.md#direct3d-11-test-results),
 
 ## What the synthetic tests do
 
-`gpu_backend_test` sends Xbox 360 GPU commands and shaders to the real plugin and checks the guest memory afterwards. It has 78 scenes: clears, primitives, indices, depth and stencil, blending, multiple targets, EDRAM aliasing between formats, wraparound, 2x and 4x MSAA, render to texture, 12 texture formats, tessellation, occlusion queries, vertex coherency, memory export, swaps, and EDRAM contents changing the owner in random sequences. It can write the results to files, and compare those of two backends byte by byte.
+`gpu_backend_test` sends Xbox 360 GPU commands and shaders to the real plugin and checks the guest memory afterwards. It has 79 scenes: clears, primitives, indices, depth and stencil, blending, multiple targets, EDRAM aliasing between formats, wraparound, 2x and 4x MSAA, render to texture, 12 texture formats, tessellation, occlusion queries, vertex coherency, memory export, swaps, and EDRAM contents changing the owner in random sequences. It can write the results to files, and compare those of two backends byte by byte.
 
 `d3d11_unit_test` covers the shader storage (every byte damaged in turn, and truncation), statistics, bytecode conversion and scaled memory.
 

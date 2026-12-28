@@ -69,6 +69,10 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
     uint64_t resolve_clears = 0;
     uint64_t dump_dispatches = 0;
     uint64_t dumps_skipped = 0;
+    // Done without the EDRAM buffer.
+    uint64_t resolves_direct = 0;
+    // Not done, as the memory already has the same.
+    uint64_t resolves_repeated = 0;
     uint64_t stencil_passes = 0;
     uint64_t stencil_passes_avoided = 0;
     uint64_t depth_transfer_draws = 0;
@@ -108,6 +112,9 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
 
   // Performs the resolve to the shared memory according to the current register
   // values, and also clears the render targets if needed.
+  // Something else than a resolve may have written to the guest memory on the GPU.
+  void OnGuestMemoryWrittenByGpu() { done_resolves_.clear(); }
+
   bool Resolve(const memory::Memory& memory, D3D11SharedMemory& shared_memory,
                D3D11TextureCache& texture_cache, uint32_t& written_address_out,
                uint32_t& written_length_out);
@@ -420,6 +427,9 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
     struct {
       xenos::MsaaSamples msaa_samples : 2;
       uint32_t resource_format : 4;
+      // Whether to exchange the halves of the tiles, which is how depth is different from color
+      // in the EDRAM.
+      uint32_t swap_columns : 1;
       // Last bit because this affects the resource bindings - after sorting,
       // only change them at most once. Depth buffers have an additional stencil SRV.
       uint32_t is_depth : 1;
@@ -549,10 +559,40 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
   void ResolveClear(D3D11RenderTarget& render_target, uint64_t clear_value,
                     const Transfer::Rectangle& rectangle);
 
+  // What a resolve was done with, to skip it if it would write the same again.
+  struct DoneResolve {
+    draw_util::ResolveCopyShaderConstants constants;
+    draw_util::ResolveCopyShaderIndex shader = draw_util::ResolveCopyShaderIndex::kUnknown;
+    const RenderTarget* source = nullptr;
+    uint64_t content_serial = 0;
+    uint32_t height_div_8 = 0;
+    uint32_t extent_start = 0;
+    uint32_t extent_length = 0;
+  };
+  std::vector<DoneResolve> done_resolves_;
+
+  // For resolving from a render target without the EDRAM buffer.
+  struct DirectResolve {
+    ID3D11ComputeShader* shader = nullptr;
+    D3D11RenderTarget* source = nullptr;
+    // Like in resolve_direct.cs.hlsl.
+    uint32_t source_offset[2] = {};
+    uint32_t sample_map = 0;
+    uint32_t padding = 0;
+  };
+  // Returns whether one render target has everything to be read, in the same layout, and there's
+  // a shader for it.
+  bool GetDirectResolve(const draw_util::ResolveInfo& resolve_info,
+                        draw_util::ResolveCopyShaderIndex copy_shader, uint32_t dump_base,
+                        uint32_t dump_row_length_used, uint32_t dump_rows, uint32_t dump_pitch,
+                        DirectResolve& direct_out);
+
   // Writes contents of host render targets within rectangles from
   // ResolveInfo::GetCopyEdramTileSpan to edram_buffer_.
+  // If contiguous_depth_ is set, they're written in the order of what they're going to be read
+  // as, not of what they are.
   bool DumpRenderTargets(uint32_t dump_base, uint32_t dump_row_length_used, uint32_t dump_rows,
-                         uint32_t dump_pitch);
+                         uint32_t dump_pitch, bool is_depth_read);
 
   // Common state for drawing rectangles here (the output merger and the pixel
   // shader state are set by the callers).
@@ -584,9 +624,11 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
   struct DumpedTile {
     const RenderTarget* render_target = nullptr;
     uint64_t content_serial = 0;
+    bool swap_columns = false;
   };
   std::array<DumpedTile, xenos::kEdramTileCount> dumped_tiles_{};
 
+  bool contiguous_depth_ = true;
   bool use_stencil_reference_output_ = false;
   bool gamma_render_target_as_unorm16_ = false;
   bool depth_float24_round_ = false;
@@ -607,6 +649,11 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
 
   Microsoft::WRL::ComPtr<ID3D11ComputeShader>
       resolve_copy_shaders_[size_t(draw_util::ResolveCopyShaderIndex::kCount)];
+  // By whether it's for copying the bits, whether the source is multisampled, and the format.
+  // Null if not supported, or couldn't be created.
+  enum class DirectSource { k8_8_8_8, k2_10_10_10, kUint2, kUint1, kD24S8, kCount };
+  Microsoft::WRL::ComPtr<ID3D11ComputeShader>
+      resolve_direct_shaders_[2][2][size_t(DirectSource::kCount)];
   Microsoft::WRL::ComPtr<ID3D11ComputeShader>
       host_depth_store_shaders_[size_t(xenos::MsaaSamples::k4X) + 1];
 

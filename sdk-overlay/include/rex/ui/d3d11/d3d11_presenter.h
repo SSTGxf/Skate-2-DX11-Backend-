@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 
+#include <rex/ui/d3d11/d3d11_fsr.h>
 #include <rex/ui/d3d11/d3d11_provider.h>
 #include <rex/ui/presenter.h>
 #include <rex/ui/surface.h>
@@ -147,6 +148,10 @@ class D3D11Presenter final : public Presenter {
     uint64_t repeated_guest_output = 0;
     // Time the immediate context was not available to the command processor for.
     uint64_t locked_microseconds = 0;
+    // The image of the guest, and where it was drawn to.
+    uint32_t input_width = 0, input_height = 0;
+    uint32_t output_width = 0, output_height = 0;
+    D3D11Fsr::Statistics fsr;
     // Guest frames replaced with newer ones before being painted.
     uint64_t replaced_guest_output = 0;
   };
@@ -158,6 +163,15 @@ class D3D11Presenter final : public Presenter {
     statistics.locked_microseconds = stats_locked_microseconds_.load(std::memory_order_relaxed);
     statistics.repeated_guest_output = stats_repeated_.load(std::memory_order_relaxed);
     statistics.replaced_guest_output = stats_replaced_.load(std::memory_order_relaxed);
+    const uint64_t input_size = stats_input_size_.load(std::memory_order_relaxed);
+    statistics.input_width = uint32_t(input_size >> 32);
+    statistics.input_height = uint32_t(input_size);
+    const uint64_t output_size = stats_output_size_.load(std::memory_order_relaxed);
+    statistics.output_width = uint32_t(output_size >> 32);
+    statistics.output_height = uint32_t(output_size);
+    if (fsr_) {
+      statistics.fsr = fsr_->GetStatistics();
+    }
     return statistics;
   }
 
@@ -304,6 +318,14 @@ class D3D11Presenter final : public Presenter {
   std::atomic<uint64_t> stats_displayed_{0};
   std::atomic<uint64_t> stats_repeated_{0};
   std::atomic<uint64_t> stats_locked_microseconds_{0};
+  std::atomic<uint64_t> stats_input_size_{0};
+  std::atomic<uint64_t> stats_output_size_{0};
+
+  // Null if it couldn't be initialized.
+  std::unique_ptr<D3D11Fsr> fsr_;
+  D3D11Fsr::Path fsr_path_ = D3D11Fsr::Path::kPixel;
+  bool is_fsr_failure_logged_ = false;
+  std::pair<uint32_t, uint32_t> logged_fsr_output_size_{0, 0};
   std::atomic<uint64_t> stats_replaced_{0};
 };
 

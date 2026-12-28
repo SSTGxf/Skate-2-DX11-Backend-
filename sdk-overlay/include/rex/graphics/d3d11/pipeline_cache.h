@@ -61,6 +61,8 @@ class D3D11PipelineCache {
     // 2x MSAA emulated with 4x uses samples 0 and 3 (OMSetBlendState).
     uint32_t sample_mask = UINT32_MAX;
     D3D11_PRIMITIVE_TOPOLOGY topology = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
+    // Not a part of the state. Drivers may finish compiling the shaders in the first draw.
+    mutable uint32_t is_drawn = 0;
   };
 
   D3D11PipelineCache(D3D11CommandProcessor& command_processor, const RegisterFile& register_file,
@@ -139,6 +141,32 @@ class D3D11PipelineCache {
   ID3D11RasterizerState* GetRasterizerState(const D3D11_RASTERIZER_DESC& desc);
   ID3D11DepthStencilState* GetDepthStencilState(const D3D11_DEPTH_STENCIL_DESC& desc);
   ID3D11BlendState* GetBlendState(const D3D11_BLEND_DESC& desc);
+
+  // What's in the shader storage, only with things that are the same in every session.
+  struct StoredPipeline {
+    uint64_t vertex_shader_hash;
+    uint64_t vertex_shader_modification;
+    // 0 if there's no guest pixel shader.
+    uint64_t pixel_shader_hash;
+    uint64_t pixel_shader_modification;
+    D3D11_RASTERIZER_DESC rasterizer_desc;
+    D3D11_DEPTH_STENCIL_DESC depth_stencil_desc;
+    D3D11_BLEND_DESC blend_desc;
+    enum : uint32_t { kNoHostPixelShader, kFloat24Round, kFloat24Truncate };
+    uint32_t host_pixel_shader;
+    uint32_t has_geometry_shader;
+    uint32_t geometry_shader_key;
+    uint32_t topology;
+    uint32_t sample_mask;
+    uint32_t msaa_samples;
+    // Bit 0 for depth, 1 + i for color. The formats are those of the guest.
+    uint32_t render_target_bits;
+    uint32_t render_target_formats[1 + xenos::kMaxColorRenderTargets];
+  };
+  const Pipeline* StorePipeline(const Pipeline& pipeline, bool& is_new_out);
+  // Draws nothing with each, so the driver compiles for them now, and not when the title first
+  // draws with them.
+  void PreparePipelines(const std::vector<ShaderStorage::Pipeline>& stored_pipelines);
 
   // Creates the host shader for a translated guest shader. May be called from
   // multiple threads for different translations.

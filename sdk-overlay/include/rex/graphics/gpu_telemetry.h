@@ -60,16 +60,22 @@ namespace rex::graphics {
   X(kRenderTargetsDestroyed, "render_targets_destroyed")                          \
   X(kResolveDumps, "resolve_dump_dispatches")                                     \
   X(kResolveDumpsSkipped, "resolve_dumps_skipped")                                \
+  X(kResolvesDirect, "resolves_direct")                                           \
+  X(kResolvesRepeated, "resolves_repeated")                                       \
+  X(kResolvesUnread, "resolves_overwritten_unread")                               \
   X(kResolveCopies, "resolve_copies")                                             \
   X(kResolveClears, "resolve_clears")                                             \
   /* CPU to GPU, estimated from what's requested from the API - not measured */   \
   /* bus traffic. */                                                              \
   X(kUploadBytes, "upload_bytes")                                                 \
+  X(kUploads, "uploads")                                                          \
   X(kConstantBytes, "constant_bytes")                                             \
   X(kConstantUploads, "constant_uploads")                                         \
   X(kConstantUploadsSkipped, "constant_uploads_skipped")                          \
   X(kResourceBindingChanges, "resource_binding_changes")                          \
   X(kIndexBytes, "index_bytes")                                                   \
+  X(kTexturesCreated, "textures_created")                                         \
+  X(kTextureLoads, "texture_loads")                                               \
   /* GPU to CPU, also requested, not measured. */                                 \
   X(kReadbackBytes, "readback_bytes")                                             \
   X(kGpuCopyBytes, "gpu_copy_bytes")                                              \
@@ -91,6 +97,11 @@ namespace rex::graphics {
   X(kTransferNanoseconds, "rt_transfer_cpu_ns")                                   \
   X(kResolveNanoseconds, "resolve_cpu_ns")                                        \
   X(kSwapNanoseconds, "swap_cpu_ns")                                              \
+  X(kUploadNanoseconds, "upload_cpu_ns")                                          \
+  X(kTextureCreationNanoseconds, "texture_creation_cpu_ns")                       \
+  X(kTextureLoadNanoseconds, "texture_load_cpu_ns")                               \
+  X(kRenderTargetCreationNanoseconds, "render_target_creation_cpu_ns")            \
+  X(kFirstDrawNanoseconds, "first_draw_of_pipeline_cpu_ns")                       \
   X(kFailedDraws, "failed_draws")
 
 // The last known value.
@@ -109,7 +120,15 @@ namespace rex::graphics {
   X(kPresentsDisplayed, "presents_displayed")                       \
   X(kPresentsRepeated, "presents_of_repeated_guest_frames")         \
   X(kGuestFramesReplaced, "guest_frames_never_presented")           \
-  X(kPresentLockedMicroseconds, "present_locked_us")
+  X(kPresentLockedMicroseconds, "present_locked_us")                \
+  X(kInputWidth, "presentation_input_width")                        \
+  X(kInputHeight, "presentation_input_height")                      \
+  X(kOutputWidth, "presentation_output_width")                      \
+  X(kOutputHeight, "presentation_output_height")                    \
+  X(kFsrFrames, "fsr_measured_frames")                              \
+  X(kFsrEasuMicroseconds, "fsr_easu_us")                            \
+  X(kFsrRcasMicroseconds, "fsr_rcas_us")                            \
+  X(kFsrBytes, "fsr_bytes")
 
 // Frame times are measured between guest swaps on the GPU commands thread, so
 // this is the rate of new guest frames, not of presents.
@@ -138,6 +157,8 @@ class GpuTelemetry {
     kGpuResolves,
     // Preparing the guest output for the presenter.
     kGpuOutput,
+    // From the memory to textures.
+    kGpuTextureLoads,
     // Within the above, measured only if detailed profiling is enabled.
     kGpuPhaseFirstDetail,
     kGpuColorTransfers = kGpuPhaseFirstDetail,
@@ -242,6 +263,9 @@ class GpuTelemetry {
   std::string BuildJsonSummary() const;
 
  private:
+  // Logs what took the time in a frame much longer than the usual ones.
+  void LogSpike(double frame_ms);
+
   // Rows are held until the GPU time is known, or for this number of frames.
   static constexpr size_t kPendingRowCount = 8;
   struct Row {
@@ -259,6 +283,8 @@ class GpuTelemetry {
   void WriteJson() const;
 
   bool recording_ = false;
+  double usual_frame_ms_ = 0.0;
+  uint32_t logged_spike_count_ = 0;
   std::FILE* csv_file_ = nullptr;
   std::string json_path_;
   double skip_seconds_ = 0.0;

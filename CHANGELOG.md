@@ -2,6 +2,27 @@
 
 The game port itself has its own [release notes](docs/RELEASE_NOTES.md).
 
+## v0.3.0, Fidelity (test build)
+
+Not a stable release. Nothing new in it was run in the game yet.
+
+### Added
+
+- Direct3D 11: five more [optimizations](docs/D3D11_OPTIMIZATIONS.md), each with a switch: resolves without the EDRAM buffer, skipping repeated resolves, larger uploads, one buffer for the constants, and creating known pipelines at startup. `v0.2` gives the set of the previous version
+- Direct3D 11: [AMD FidelityFX Super Resolution 1.0](docs/FSR.md) for upscaling the finished image to the window, off by default
+- The log says what took the time in unusually long frames, and whether an overlay draws anything
+- Launchers: GTX 570 v0.2, GTX 570 FSR, DX11 FSR
+
+### Fixed
+
+- Direct3D 11: 4 of every 40 columns were taken from the wrong row when resolving 4x multisampled depth
+
+### Not done
+
+- Internal resolutions between the whole numbers, and so the FSR modes that would make the game faster. [Why](docs/FSR.md#no-fractional-internal-resolution)
+
+Direct3D 12 is unchanged.
+
 ## v0.2.0, Fermi (test build)
 
 Not a stable release: only short runs on physical GPUs so far, and the picture was only confirmed in one of them.

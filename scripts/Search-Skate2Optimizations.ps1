@@ -17,7 +17,7 @@ param(
     # Sets to try. The first one is what the others are compared with.
     [string[]]$Candidates = @(
         'none', 'extent', 'clear', 'overwrite', 'lazy', 'lazy,stencil', 'lazy,stencil,known', 'shaders', 'resolve',
-        'clear,overwrite,lazy,stencil,known,batching', 'all', 'all,-extent', 'all,-overwrite', 'all,-stencil',
+        'clear,overwrite,lazy,stencil,known,batching', 'v0.2', 'v0.2,direct', 'v0.2,readahead', 'v0.2,cbuffers', 'v0.2,repeat', 'all', 'all,-direct', 'all,-cbuffers', 'all,-extent', 'all,-overwrite', 'all,-stencil',
         'all,-known', 'all,-batching', 'all,-shaders', 'all,-resolve')
 )
 $ErrorActionPreference = 'Stop'

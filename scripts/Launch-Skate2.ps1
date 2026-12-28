@@ -22,8 +22,16 @@ param(
     [ValidateRange(0, 65536)][int]$MemoryBudgetMB,
     # Direct3D 11 only. Part of the name of the GPU to use, such as 'GTX 570', instead of -Adapter.
     [ValidatePattern('^[A-Za-z0-9 ()-]*$')][string]$AdapterName,
-    # Direct3D 11 only. all, none, or names such as lazy,stencil or all,-lazy. See docs/D3D11_OPTIMIZATIONS.md.
-    [ValidatePattern('^[a-z,-]*$')][string]$Optimizations,
+    # Direct3D 11 only. all, none, or names such as lazy,stencil or all,-lazy, or v0.2 for those of that version. See docs/D3D11_OPTIMIZATIONS.md.
+    [ValidatePattern('^[a-z0-9.,-]*$')][string]$Optimizations,
+    # Direct3D 11 only. Upscale the finished image to the window with AMD FidelityFX Super Resolution 1.0
+    # (EASU and RCAS). The game itself is drawn in the same resolution as without it. See docs/FSR.md.
+    [switch]$Fsr,
+    # 0 is the sharpest, each 1 halves the sharpening.
+    [ValidateRange(0.0, 2.0)][double]$FsrSharpness = 0.2,
+    [ValidateSet('pixel', 'compute', 'compute16')][string]$FsrPath = 'pixel',
+    # Only EASU, without the sharpening.
+    [switch]$NoRcas,
     # Direct3D 11 only, with -Telemetry. More detailed GPU times, which take some GPU time themselves.
     [switch]$GpuProfiling,
     # Direct3D 11 only. Log what's done with the EDRAM contents in this number of frames.
@@ -128,9 +136,20 @@ try {
         if ($GpuProfiling) { $arguments += '--d3d11_gpu_profiling=true' }
         if ($TransferTrace) { $arguments += "--d3d11_transfer_trace=$TransferTrace" }
         if ($OverlayCompatibility) { $arguments += '--d3d11_present_separate_state=false' }
+        if ($Fsr) {
+            $library = Join-Path (Split-Path -Parent $executable) 'rexruntime.dll'
+            if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($library)).Contains('d3d11_fsr_sharpness')) {
+                throw 'The installed runtime has no FSR. Run Install.cmd of the new package, then launch again.'
+            }
+            $arguments += @('--d3d11_fsr=true', ('--d3d11_fsr_sharpness=' + $FsrSharpness.ToString([Globalization.CultureInfo]::InvariantCulture)),
+                "--d3d11_fsr_path=$FsrPath", ('--d3d11_fsr_rcas=' + (-not $NoRcas).ToString().ToLowerInvariant()))
+        } else {
+            # Not what an earlier launch or the settings may have left.
+            $arguments += '--d3d11_fsr=false'
+        }
     } elseif ($FeatureLevel -or $DebugLayer -or $PSBoundParameters.ContainsKey('MemoryBudgetMB') -or $AdapterName -or
-        $Optimizations -or $GpuProfiling -or $TransferTrace -or $OverlayCompatibility) {
-        throw 'These options need -Backend d3d11: -FeatureLevel, -MemoryBudgetMB, -DebugLayer, -AdapterName, -Optimizations, -GpuProfiling, -TransferTrace, -OverlayCompatibility.'
+        $Optimizations -or $GpuProfiling -or $TransferTrace -or $OverlayCompatibility -or $Fsr) {
+        throw 'These options need -Backend d3d11: -FeatureLevel, -MemoryBudgetMB, -DebugLayer, -AdapterName, -Optimizations, -GpuProfiling, -TransferTrace, -OverlayCompatibility, -Fsr.'
     }
     if ($Telemetry) {
         $telemetryRoot = Join-Path (Split-Path -Parent $executable) 'logs\performance'

@@ -73,6 +73,30 @@ Start with 1 and 7. The rest is for finding out where the difference comes from.
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Launch-Skate2.ps1 -Backend d3d11 -AdapterName "GTX 570" -RenderScale 1 -FrameRate unlimited -Telemetry -Optimizations "lazy,stencil,known"
 ```
 
+## v0.3.0
+
+Same rules. All with `Launch-Skate2.ps1 -Backend d3d11 -FrameRate unlimited -Telemetry`, plus:
+
+| # | GPU | Options | Launcher |
+| --- | --- | --- | --- |
+| 1 | GTX 570, 1× | `-Optimizations none` | GTX 570 Baseline |
+| 2 | GTX 570, 1× | `-Optimizations v0.2` | GTX 570 v0.2 |
+| 3 | GTX 570, 1× | `-Optimizations v0.2,direct` | |
+| 4 | GTX 570, 1× | `-Optimizations v0.2,direct,repeat` | |
+| 5 | GTX 570, 1× | `-Optimizations v0.2,cbuffers` | |
+| 6 | GTX 570, 1× | `-Optimizations v0.2,readahead,prewarm` | |
+| 7 | GTX 570, 1× | `-Optimizations all` | GTX 570 Optimized |
+| 8 | GTX 570, 1× | `-Optimizations all -Fsr` | GTX 570 FSR |
+| 9 | GTX 570, 1× | `-Optimizations all -Fsr -NoRcas` | |
+| 10 | GTX 570, 1× | `-Optimizations all -Fsr -FsrPath compute` | |
+| 11 | RX 5700 XT, 2× | none | DX11 |
+| 12 | RX 5700 XT, 2× | `-Optimizations v0.2` | |
+| 13 | RX 5700 XT, 2× | `-Optimizations all` | DX11 Optimized |
+| 14 | RX 5700 XT, 1× | `-Optimizations all -Fsr` | DX11 FSR |
+| 15 | RX 5700 XT, 2× | Direct3D 12 | DX12 |
+
+The two that matter most: 2 against 7, for at least 10 minutes each. Run 7 twice first, because `prewarm` only helps from the second session. FSR can't make the game faster, so 8 to 10 are about its cost and the picture. No row has a result yet.
+
 ## What the numbers are
 
 - **Guest frames** are what the game rendered. The 1% low is the average of the slowest 1% of frames, not the 99th percentile, which is listed separately.

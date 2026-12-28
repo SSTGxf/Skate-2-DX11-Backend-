@@ -42,9 +42,13 @@ uint64_t ShaderStorage::CalculateChecksum(const RecordHeader& header, const uint
 ShaderStorage::OpenResult ShaderStorage::Open(const std::filesystem::path& path,
                                               uint32_t translator_version,
                                               uint64_t configuration_key,
-                                              std::vector<Shader>& shaders_out) {
+                                              std::vector<Shader>& shaders_out,
+                                              std::vector<Pipeline>* pipelines_out) {
   Close();
   shaders_out.clear();
+  if (pipelines_out) {
+    pipelines_out->clear();
+  }
 
   std::error_code error;
   std::filesystem::create_directories(path.parent_path(), error);
@@ -104,6 +108,13 @@ ShaderStorage::OpenResult ShaderStorage::Open(const std::filesystem::path& path,
           if (stored_[record.ucode_hash].emplace(record.modification).second) {
             shaders_out[it->second].modifications.push_back(record.modification);
           }
+        } else if (record.type == RecordType::kPipeline) {
+          if (record.ucode_hash != HashUcode(payload.data(), record.payload_dword_count)) {
+            break;
+          }
+          if (stored_pipelines_.emplace(record.ucode_hash).second && pipelines_out) {
+            pipelines_out->push_back(payload);
+          }
         } else {
           break;
         }
@@ -150,6 +161,7 @@ void ShaderStorage::Close() {
     file_ = nullptr;
   }
   stored_.clear();
+  stored_pipelines_.clear();
 }
 
 void ShaderStorage::Append(RecordHeader header, const uint32_t* payload) {
@@ -190,6 +202,21 @@ void ShaderStorage::StoreModification(uint64_t ucode_hash, uint64_t modification
   header.ucode_hash = ucode_hash;
   header.modification = modification;
   Append(header, nullptr);
+}
+
+void ShaderStorage::StorePipeline(const uint32_t* pipeline, uint32_t dword_count) {
+  if (!file_ || !dword_count || dword_count > kMaxUcodeDwordCount) {
+    return;
+  }
+  const uint64_t hash = HashUcode(pipeline, dword_count);
+  if (!stored_pipelines_.emplace(hash).second) {
+    return;
+  }
+  RecordHeader header = {};
+  header.type = RecordType::kPipeline;
+  header.payload_dword_count = dword_count;
+  header.ucode_hash = hash;
+  Append(header, pipeline);
 }
 
 }  // namespace rex::graphics::d3d11

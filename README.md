@@ -91,7 +91,8 @@ Testing includes Free Skate, campaign progression, instant replay, save/reload, 
 | [Known issues and roadmap](docs/KNOWN_ISSUES.md) | Current limitations and planned work |
 | [How it works](docs/HOW_IT_WORKS.md) | Recompilation approach and project credits |
 | [Direct3D 11 backend](docs/D3D11_BACKEND.md) | Settings, architecture and credits |
-| [Direct3D 11 optimizations](docs/D3D11_OPTIMIZATIONS.md) | v0.2.0 for the GTX 570: switches, design, validation |
+| [Direct3D 11 optimizations](docs/D3D11_OPTIMIZATIONS.md) | Switches, design, validation |
+| [FSR 1.0](docs/FSR.md) | Upscaling with Direct3D 11, and why there's no lower internal resolution |
 | [Testing Direct3D 11](docs/D3D11_TESTING.md) | Results, RX 5700 XT procedure, GTX 570 checklist |
 | [Direct3D 11 known issues](docs/D3D11_KNOWN_ISSUES.md) | Limits and what isn't verified |
 | [Benchmarking](docs/BENCHMARKING.md) | Comparing the backends |
