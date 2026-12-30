@@ -15,6 +15,7 @@
 #include <bit>
 #include <cstring>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -44,10 +45,10 @@ REXCVAR_DEFINE_BOOL(d3d11_contiguous_depth_resolve, true, "GPU/D3D11",
                     "below. Disabling this is only for comparing with Direct3D 12")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // Off until validated on the hardware, see docs/D3D11_OPTIMIZATIONS.md of the title.
-REXCVAR_DEFINE_STRING(d3d11_optimizations, "none", "GPU/D3D11",
-                      "Optional optimizations: none, all, or names separated with commas (clear, "
+REXCVAR_DEFINE_STRING(d3d11_optimizations, "profile", "GPU/D3D11",
+                      "Optional optimizations: profile (none with profile off), none, all, or names separated with commas (clear, "
                       "overwrite, lazy, stencil, known, batching, extent, resolve, shaders, "
-                      "memory). A name with a minus is excluded, such as all,-lazy")
+                      "memory, transfercache, budgetaware, trimtargets, queryflush). A name with a minus is excluded, such as profile,-lazy")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(d3d11_transfer_trace, 0, "GPU/D3D11",
                      "Log everything done with the EDRAM contents in this number of frames, one in "
@@ -172,7 +173,8 @@ bool D3D11RenderTargetCache::Initialize() {
 
   std::string unknown_optimizations;
   optimizations_ =
-      Optimizations::Parse(REXCVAR_GET(d3d11_optimizations), &unknown_optimizations);
+      Optimizations::Parse(REXCVAR_GET(d3d11_optimizations), &unknown_optimizations,
+                           command_processor_.GetD3D11Provider().GetHardwareProfile());
   if (!unknown_optimizations.empty()) {
     REXGPU_ERROR("D3D11RenderTargetCache: Unknown optimizations in d3d11_optimizations: {}",
                  unknown_optimizations);
@@ -602,7 +604,9 @@ void D3D11RenderTargetCache::BeginFrame() {
     --trace_frames_remaining_;
     REXGPU_INFO("EDRAM trace: frame {}", frame_);
   }
-  if (optimizations_.memory && frame_ % 64 == 0) {
+  const bool trim_under_pressure = optimizations_.trimtargets && memory_pressure_;
+  if ((optimizations_.memory || trim_under_pressure) &&
+      frame_ % (trim_under_pressure ? 16 : 64) == 0) {
     DestroyUnusedRenderTargetsIfNeeded();
   }
 }
@@ -610,11 +614,11 @@ void D3D11RenderTargetCache::BeginFrame() {
 void D3D11RenderTargetCache::DestroyUnusedRenderTargetsIfNeeded() {
   // Long enough for what's used only once in a while, such as when a menu is opened, not to be
   // created again and again.
-  constexpr uint64_t kUnusedFrames = 1200;
+  const uint64_t unused_frames = optimizations_.trimtargets && memory_pressure_ ? 120 : 1200;
   statistics_.render_targets_destroyed +=
-      DestroyUnusedRenderTargets([this](RenderTarget* base_render_target) {
+      DestroyUnusedRenderTargets([this, unused_frames](RenderTarget* base_render_target) {
         auto& render_target = *static_cast<D3D11RenderTarget*>(base_render_target);
-        if (render_target.last_used_frame_ + kUnusedFrames > frame_ ||
+        if (render_target.last_used_frame_ + unused_frames > frame_ ||
             (tracker_ && tracker_->IsReferenced(render_target.tracked_))) {
           return false;
         }
@@ -1765,6 +1769,26 @@ void D3D11RenderTargetCache::DrawTransferInvocations(
   uint32_t dest_pitch_tiles = dest_key.GetPitchTiles();
   bool dest_is_64bpp = dest_key.Is64bpp();
   std::sort(current_transfer_invocations_.begin(), current_transfer_invocations_.end());
+  // State is local to this destination batch. Between batches the guest,
+  // clears, other transfers or compute work may overwrite these bindings.
+  const bool cache_bindings = optimizations_.transfercache && !stencil_scan_vs_;
+  bool srvs_valid = false;
+  ID3D11ShaderResourceView* previous_srvs[kTransferSRVRegisterCount] = {};
+  ID3D11PixelShader* previous_shader = nullptr;
+  std::optional<TransferAddressConstant> previous_address, previous_host_depth_address;
+  auto upload_address = [&](uint32_t slot, const TransferAddressConstant& value,
+                            std::optional<TransferAddressConstant>& previous) {
+    if (cache_bindings && previous && *previous == value) {
+      command_processor_.telemetry().Add(GpuTelemetry::kTransferConstantUploadsSkipped);
+      return true;
+    }
+    if (!UploadConstants(constants_small_[slot].Get(), &value, sizeof(value))) {
+      previous.reset();
+      return false;
+    }
+    if (cache_bindings) previous = value;
+    return true;
+  };
   uint32_t first_vertex;
   for (auto it = current_transfer_invocations_.cbegin();
        it != current_transfer_invocations_.cend(); ++it) {
@@ -1818,15 +1842,22 @@ void D3D11RenderTargetCache::DrawTransferInvocations(
                                                 ? edram_uint_srvs_[0].Get()
                                                 : host_depth_source->srv();
     }
-    context->PSSetShaderResources(0, kTransferSRVRegisterCount, srvs);
+    if (!cache_bindings || !srvs_valid || std::memcmp(previous_srvs, srvs, sizeof(srvs))) {
+      context->PSSetShaderResources(0, kTransferSRVRegisterCount, srvs);
+      if (cache_bindings) {
+        std::memcpy(previous_srvs, srvs, sizeof(srvs));
+        srvs_valid = true;
+      }
+    } else {
+      command_processor_.telemetry().Add(GpuTelemetry::kTransferResourceBindsSkipped);
+    }
 
     TransferAddressConstant address_constant;
     address_constant.dest_pitch = dest_pitch_tiles;
     address_constant.source_pitch = source.key().GetPitchTiles();
     address_constant.source_to_dest =
         int32_t(dest_key.base_tiles) - int32_t(source.key().base_tiles);
-    if (!UploadConstants(constants_small_[kTransferCBVRegisterAddress].Get(),
-                         &address_constant, sizeof(address_constant))) {
+    if (!upload_address(kTransferCBVRegisterAddress, address_constant, previous_address)) {
       continue;
     }
     if (bindings & kTransferBindingHostDepthAddressConstantBit) {
@@ -1835,9 +1866,8 @@ void D3D11RenderTargetCache::DrawTransferInvocations(
       host_depth_address_constant.source_pitch = host_depth_source->key().GetPitchTiles();
       host_depth_address_constant.source_to_dest =
           int32_t(dest_key.base_tiles) - int32_t(host_depth_source->key().base_tiles);
-      if (!UploadConstants(constants_small_[kTransferCBVRegisterHostDepthAddress].Get(),
-                           &host_depth_address_constant,
-                           sizeof(host_depth_address_constant))) {
+      if (!upload_address(kTransferCBVRegisterHostDepthAddress, host_depth_address_constant,
+                          previous_host_depth_address)) {
         continue;
       }
     }
@@ -1872,7 +1902,12 @@ void D3D11RenderTargetCache::DrawTransferInvocations(
       context->VSSetShader(stencil_scan_vs_.Get(), nullptr, 0);
     }
 
-    context->PSSetShader(shader, nullptr, 0);
+    if (!cache_bindings || previous_shader != shader) {
+      context->PSSetShader(shader, nullptr, 0);
+      previous_shader = shader;
+    } else {
+      command_processor_.telemetry().Add(GpuTelemetry::kTransferShaderBindsSkipped);
+    }
     if (is_stencil_bit) {
       statistics_.stencil_passes += std::popcount(it->stencil_bits);
       statistics_.stencil_passes_avoided += 8 - std::popcount(it->stencil_bits);

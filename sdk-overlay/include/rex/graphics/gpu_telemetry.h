@@ -102,7 +102,11 @@ namespace rex::graphics {
   X(kTextureLoadNanoseconds, "texture_load_cpu_ns")                               \
   X(kRenderTargetCreationNanoseconds, "render_target_creation_cpu_ns")            \
   X(kFirstDrawNanoseconds, "first_draw_of_pipeline_cpu_ns")                       \
-  X(kFailedDraws, "failed_draws")
+  X(kFailedDraws, "failed_draws")                                                  \
+  X(kTransferConstantUploadsSkipped, "rt_constant_uploads_skipped")               \
+  X(kTransferResourceBindsSkipped, "rt_resource_binds_skipped")                   \
+  X(kTransferShaderBindsSkipped, "rt_shader_binds_skipped")                        \
+  X(kFenceExplicitFlushes, "fence_explicit_flushes")
 
 // The last known value.
 #define REX_GPU_TELEMETRY_GAUGES(X)                                 \

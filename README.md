@@ -107,3 +107,7 @@ Found a glitch, crash, or installation problem? **[Submit a bug report](https://
 Newly authored port code and documentation are [MIT licensed](LICENSE). Dependencies and derived patches retain their respective licenses; see [third-party notices](THIRD_PARTY_NOTICES.md) and [credits](docs/HOW_IT_WORKS.md#credits).
 
 This is an independent fan project, unaffiliated with EA or its licensors. Skate 2 and its original game content belong to their respective rights holders. The project license does not cover the original game, its assets, or generated game-derived code.
+
+## Momentum hardware optimization branch
+
+See [GF110 and RDNA2 hardware policies](docs/D3D11_MOMENTUM.md) for the experimental launchers, switch-by-switch comparison and validation requirements. Existing defaults remain available.

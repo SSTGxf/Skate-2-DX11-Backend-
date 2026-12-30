@@ -9,6 +9,11 @@ set_target_properties(gpu_backend_test PROPERTIES
 )
 
 if(REXGLUE_USE_D3D11)
+    add_executable(d3d11_hardware_profile_test hardware_profile_test.cpp)
+    target_include_directories(d3d11_hardware_profile_test PRIVATE ${PROJECT_SOURCE_DIR}/include)
+    set_target_properties(d3d11_hardware_profile_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY $<TARGET_FILE_DIR:rexruntime>
+    )
     # The plugin has no exports, so the tested parts are compiled into the test.
     add_executable(d3d11_unit_test
         d3d11_unit_test.cpp

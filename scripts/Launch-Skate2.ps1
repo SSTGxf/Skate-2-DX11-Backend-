@@ -17,7 +17,8 @@ param(
     # Graphics API. Without this, the saved setting is used (Direct3D 12 if never changed).
     [ValidateSet('d3d12', 'd3d11')][string]$Backend,
     # Direct3D 11 only. 11_0: what a GeForce GTX 400/500 supports, on any GPU. max: also optional features.
-    [ValidateSet('11_0', 'max')][string]$FeatureLevel,
+    [ValidateSet('11_0', 'max', 'profile')][string]$FeatureLevel,
+    [ValidateSet('off', 'auto', 'gf110', 'rdna2')][string]$HardwareProfile,
     # Direct3D 11 only. Video memory to assume, such as 1280 for a GeForce GTX 570. 0 for the actual size.
     [ValidateRange(0, 65536)][int]$MemoryBudgetMB,
     # Direct3D 11 only. Part of the name of the GPU to use, such as 'GTX 570', instead of -Adapter.
@@ -75,6 +76,14 @@ try {
         }
     }
 
+    if ($Backend -eq 'd3d11' -and ($HardwareProfile -or $FeatureLevel -eq 'profile' -or
+            $Optimizations -match '(^|,)(profile|transfercache|budgetaware|trimtargets|queryflush)(,|$)')) {
+            $library = Join-Path (Split-Path -Parent $executable) 'rexruntime.dll'
+            if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($library)).Contains('d3d11_hardware_profile')) {
+                throw 'The installed runtime has no hardware profiles. Install the Momentum runtime first.'
+            }
+    }
+
     if ($Backend -eq 'd3d11') {
         # The test package extracted to the game folder does nothing until it's installed.
         $newRuntime = Join-Path $launchRoot 'runtime\rexgpu-xenos.dll'
@@ -121,6 +130,11 @@ try {
         $idleCleanSync = $PSBoundParameters.ContainsKey('PresentIdleCleanSync') -and [bool]$PresentIdleCleanSync
         $arguments += '--d3d11_present_idleclean_sync=' + $idleCleanSync.ToString().ToLowerInvariant()
         if ($PSBoundParameters.ContainsKey('Adapter')) { $arguments += "--d3d11_adapter=$Adapter" }
+        if ($HardwareProfile) {
+            $arguments += "--d3d11_hardware_profile=$HardwareProfile"
+            if (-not $FeatureLevel) { $FeatureLevel = 'profile' }
+            if (-not $Optimizations) { $Optimizations = 'profile' }
+        }
         if ($FeatureLevel) { $arguments += "--d3d11_feature_level=$FeatureLevel" }
         if ($PSBoundParameters.ContainsKey('MemoryBudgetMB')) { $arguments += "--d3d11_memory_budget_mb=$MemoryBudgetMB" }
         if ($DebugLayer) { $arguments += '--d3d11_debug=true' }
@@ -147,9 +161,9 @@ try {
             # Not what an earlier launch or the settings may have left.
             $arguments += '--d3d11_fsr=false'
         }
-    } elseif ($FeatureLevel -or $DebugLayer -or $PSBoundParameters.ContainsKey('MemoryBudgetMB') -or $AdapterName -or
+    } elseif ($HardwareProfile -or $FeatureLevel -or $DebugLayer -or $PSBoundParameters.ContainsKey('MemoryBudgetMB') -or $AdapterName -or
         $Optimizations -or $GpuProfiling -or $TransferTrace -or $OverlayCompatibility -or $Fsr) {
-        throw 'These options need -Backend d3d11: -FeatureLevel, -MemoryBudgetMB, -DebugLayer, -AdapterName, -Optimizations, -GpuProfiling, -TransferTrace, -OverlayCompatibility, -Fsr.'
+        throw 'These options need -Backend d3d11: -HardwareProfile, -FeatureLevel, -MemoryBudgetMB, -DebugLayer, -AdapterName, -Optimizations, -GpuProfiling, -TransferTrace, -OverlayCompatibility, -Fsr.'
     }
     if ($Telemetry) {
         $telemetryRoot = Join-Path (Split-Path -Parent $executable) 'logs\performance'

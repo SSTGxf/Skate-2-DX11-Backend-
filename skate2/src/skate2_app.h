@@ -35,7 +35,8 @@ class Skate2App : public rex::ReXApp {
                             "clear_memory_page_state", "render_target_path_d3d12",
                             "vsync", "video_mode_refresh_rate",
                             "d3d12_present_idleclean_sync", "gpu_backend",
-                            "d3d11_feature_level", "d3d11_memory_budget_mb",
+                            "d3d11_feature_level", "d3d11_hardware_profile", "d3d11_optimizations",
+                            "d3d11_memory_budget_mb",
                             "d3d11_present_idleclean_sync", "skate2_frame_rate",
                             "resolution_scale", "draw_resolution_scale_x",
                             "draw_resolution_scale_y"}) {

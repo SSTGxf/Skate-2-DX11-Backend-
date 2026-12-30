@@ -17,6 +17,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  portable-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test hardware policy without a GPU
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -pedantic -I sdk-overlay/include sdk-overlay/tests/gpu/hardware_profile_test.cpp -o /tmp/hardware-profile-test
+          /tmp/hardware-profile-test
+      - name: Test frame analysis
+        run: python3 scripts/tests/Test-FrameAnalysis.py
   windows:
     runs-on: windows-2022
     timeout-minutes: 180

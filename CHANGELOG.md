@@ -2,6 +2,16 @@
 
 The game port itself has its own [release notes](docs/RELEASE_NOTES.md).
 
+## Momentum (experimental branch)
+
+- Opt-in GF110 and RDNA2 policies using the selected adapter's PCI IDs and
+  runtime capability checks; original policy remains the default.
+- Local EDRAM transfer binding/constant cache, single-flush event queries,
+  profile-specific read-ahead and budget-aware memory residency.
+- New launchers, policy tests, WARP comparison/debug coverage and benchmark
+  configuration metadata. See [Momentum](docs/D3D11_MOMENTUM.md).
+- No new physical performance result is claimed.
+
 ## v0.3.0, Fidelity (test build)
 
 Not a stable release. Nothing new in it was run in the game yet.

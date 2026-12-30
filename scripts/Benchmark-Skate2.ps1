@@ -5,7 +5,10 @@ param(
     [Parameter(Mandatory)][ValidateSet('d3d11', 'd3d12')][string]$Backend,
     [Parameter(Mandatory)][ValidateSet(1, 2, 3, 4)][int]$RenderScale,
     [ValidateSet('original', '60', '120', '144', '165', '200', '240', 'unlimited')][string]$FrameRate = 'unlimited',
-    [ValidateSet('11_0', 'max')][string]$FeatureLevel,
+    [ValidateSet('11_0', 'max', 'profile')][string]$FeatureLevel,
+    [ValidateSet('off', 'auto', 'gf110', 'rdna2')][string]$HardwareProfile,
+    [ValidatePattern('^[a-z0-9.,-]*$')][string]$Optimizations,
+    [ValidatePattern('^[A-Za-z0-9 ()-]*$')][string]$AdapterName,
     [ValidateRange(0, 65536)][int]$MemoryBudgetMB = 0,
     # The measured part, in seconds from the first frame of the game.
     [ValidateRange(0, 7200)][int]$StartSeconds = 180,
@@ -60,6 +63,9 @@ $idleLinks = Get-PcieLinks
 $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'Launch-Skate2.ps1')`" -Backend $Backend -RenderScale $RenderScale -FrameRate $FrameRate -Telemetry -TelemetrySkipSeconds $StartSeconds"
 if ($Backend -eq 'd3d11') {
     if ($FeatureLevel) { $arguments += " -FeatureLevel $FeatureLevel" }
+    if ($HardwareProfile) { $arguments += " -HardwareProfile $HardwareProfile" }
+    if ($Optimizations) { $arguments += " -Optimizations $Optimizations" }
+    if ($AdapterName) { $arguments += " -AdapterName `"$AdapterName`"" }
     if ($MemoryBudgetMB) { $arguments += " -MemoryBudgetMB $MemoryBudgetMB" }
 }
 Write-Host "Be in the scene '$Scene' $StartSeconds s after the first frame, and stay for $DurationSeconds s. Then wait 15 s more, as statistics are saved every 10 s, and quit the game."
@@ -113,6 +119,7 @@ $gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object { [ordered]@{ N
 $result = [ordered]@{
     SchemaVersion = 1; Name = $name; CreatedUtc = [DateTime]::UtcNow.ToString('o'); Scene = $Scene
     Backend = $Backend; RenderScale = $RenderScale; FrameRate = $FrameRate; FeatureLevel = $FeatureLevel; MemoryBudgetMB = $MemoryBudgetMB
+    HardwareProfile = $HardwareProfile; Optimizations = $Optimizations; AdapterName = $AdapterName
     StartSeconds = $StartSeconds; DurationSeconds = $DurationSeconds; PcieSetting = $PcieSetting
     Cpu = $cpu.Name.Trim(); Gpus = $gpus; Windows = [Environment]::OSVersion.VersionString
     RuntimeSHA256 = (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $executable) 'rexgpu-xenos.dll') -Algorithm SHA256).Hash

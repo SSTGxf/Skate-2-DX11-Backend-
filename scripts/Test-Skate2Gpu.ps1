@@ -73,6 +73,7 @@ function Invoke-Test([string]$Name, [string]$Program, [string[]]$Arguments, [boo
 
 $unitArguments = @(); if ($Warp) { $unitArguments += '--warp' }
 Invoke-Test 'd3d11-unit' 'd3d11_unit_test.exe' $unitArguments
+Invoke-Test 'd3d11-hardware-profile-unit' 'd3d11_hardware_profile_test.exe' @()
 foreach ($scale in $Scales) {
     $common = @("--draw_resolution_scale_x=$scale", "--draw_resolution_scale_y=$scale")
     $d3d11 = $common + @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex")
@@ -84,6 +85,15 @@ foreach ($scale in $Scales) {
     Invoke-Test "compare-optimized-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d11-${scale}x,out-d3d11-optimized-${scale}x")
     Invoke-Test "d3d11-max-optimized-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @('--d3d11_feature_level=max', '--d3d11_optimizations=all', "--test_output=out-d3d11-max-optimized-${scale}x"))
     Invoke-Test "compare-max-optimized-${scale}x" 'gpu_backend_test.exe' @("--test_compare=out-d3d11-${scale}x,out-d3d11-max-optimized-${scale}x")
+    # Force profiles on WARP to cover both capability paths; these aren't hardware benchmarks.
+    foreach ($profile in 'gf110', 'rdna2') {
+        Invoke-Test "momentum-$profile-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @(
+            "--d3d11_hardware_profile=$profile", '--d3d11_feature_level=profile',
+            '--d3d11_optimizations=profile', "--test_output=out-momentum-$profile-${scale}x",
+            "--gpu_telemetry_json=momentum-$profile-${scale}x.json"))
+        Invoke-Test "compare-momentum-$profile-${scale}x" 'gpu_backend_test.exe' @(
+            "--test_compare=out-d3d11-${scale}x,out-momentum-$profile-${scale}x")
+    }
     # Tiled resources, which Direct3D 12 uses for scaling, don't work in WARP on Windows Server
     # 2022, and rasterizer ordered views are too slow there.
     if (-not $SkipD3D12 -and -not ($Warp -and $scale -gt 1)) {
@@ -104,8 +114,9 @@ foreach ($scale in $Scales) {
 }
 # Each optimization alone, and everything without it, where the EDRAM contents change the owner.
 Invoke-Test 'd3d11-edram' 'gpu_backend_test.exe' (@("--d3d11_adapter=$adapterIndex") + @('--test_backend=d3d11', '--test_filter=edram', '--test_output=out-edram'))
-foreach ($name in 'clear', 'overwrite', 'lazy', 'stencil', 'known', 'batching', 'extent', 'resolve', 'shaders', 'memory', 'direct', 'readahead', 'cbuffers', 'prewarm', 'repeat', 'v0.2') {
-    foreach ($set in $name, "all,-$name") {
+foreach ($name in 'clear', 'overwrite', 'lazy', 'stencil', 'known', 'batching', 'extent', 'resolve', 'shaders', 'memory', 'direct', 'readahead', 'cbuffers', 'prewarm', 'repeat', 'transfercache', 'v0.2') {
+    $sets = if ($name -eq 'transfercache') { @('transfercache', 'all,transfercache') } else { @($name, "all,-$name") }
+    foreach ($set in $sets) {
         if ($set -eq 'all,-v0.2') { continue }
         $id = $set -replace ',-', '-without-'
         Invoke-Test "d3d11-edram-$id" 'gpu_backend_test.exe' (@("--d3d11_adapter=$adapterIndex") + @('--test_backend=d3d11', '--test_filter=edram', "--d3d11_optimizations=$set", '--test_output=out-edram-set'))
@@ -114,10 +125,14 @@ foreach ($name in 'clear', 'overwrite', 'lazy', 'stencil', 'known', 'batching', 
     }
 }
 # The debug layer finds invalid usage that a driver may tolerate. It's an optional feature of Windows.
-foreach ($configuration in @($Scales | ForEach-Object { @{ Scale = $_; Optimizations = 'none'; Suffix = '' } }) + @(@{ Scale = $Scales[0]; Optimizations = 'all'; Suffix = '-optimized' })) {
+foreach ($configuration in @($Scales | ForEach-Object { @{ Scale = $_; Optimizations = 'none'; Suffix = '' } }) + @(@{ Scale = $Scales[0]; Optimizations = 'all'; Suffix = '-optimized' },
+    @{ Scale = $Scales[0]; Optimizations = 'profile'; Suffix = '-gf110'; Profile = 'gf110' },
+    @{ Scale = $Scales[0]; Optimizations = 'profile'; Suffix = '-rdna2'; Profile = 'rdna2' })) {
     $scale = $configuration.Scale
     $name = "d3d11-debug-${scale}x$($configuration.Suffix)"
-    Invoke-Test $name 'gpu_backend_test.exe' @("--d3d11_optimizations=$($configuration.Optimizations)", '--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_debug=true', "--draw_resolution_scale_x=$scale", "--draw_resolution_scale_y=$scale")
+    $debugArgs = @("--d3d11_optimizations=$($configuration.Optimizations)", '--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_debug=true', "--draw_resolution_scale_x=$scale", "--draw_resolution_scale_y=$scale")
+    if ($configuration.Profile) { $debugArgs += "--d3d11_hardware_profile=$($configuration.Profile)" }
+    Invoke-Test $name 'gpu_backend_test.exe' $debugArgs
     $debugLog = @(Get-Content -LiteralPath (Join-Path $ReportDirectory "$name.log") -ErrorAction SilentlyContinue)
     if (@($debugLog | Where-Object { $_ -match 'device with the debug layer \(HRESULT' }).Count) { Write-Host 'INFO The debug layer is not installed.'; continue }
     $messages = @($debugLog | Where-Object { $_ -match 'Direct3D 11 debug layer: ' })
@@ -136,6 +151,11 @@ $rows.Add([ordered]@{ Name = 'd3d11-storage-used'; Passed = [bool]$storagePassed
 Write-Host ("{0} d3d11-storage-used" -f $(if ($storagePassed) { 'PASS' } else { 'FAIL' }))
 # With the least memory: everything not needed for a frame is evicted.
 Invoke-Test 'd3d11-memory-budget' 'gpu_backend_test.exe' @('--d3d11_optimizations=all', '--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_memory_budget_mb=1')
+Invoke-Test 'momentum-memory-pressure' 'gpu_backend_test.exe' @(
+    '--d3d11_hardware_profile=gf110', '--d3d11_optimizations=profile',
+    '--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_memory_budget_mb=1',
+    '--test_frame_benchmark=160', '--gpu_telemetry_json=momentum-memory-pressure.json')
+
 Invoke-Test 'd3d11-window' 'gpu_backend_test.exe' @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--test_window=120')
 # FSR 1.0 in the presenter, with each set of shaders.
 foreach ($path in 'pixel', 'compute', 'compute16') {

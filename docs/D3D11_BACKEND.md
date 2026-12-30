@@ -22,7 +22,7 @@ All are in the F4 menu, and can be given as `--name=value`.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `d3d11_feature_level` | `11_0` | `11_0` requests only that level and uses no optional features, even on newer GPUs. `max` allows optional features where the device has them. The DX11 and DX11 Performance launchers use `max`, and Diagnostics uses `11_0` |
+| `d3d11_feature_level` | `profile` (11_0 when profile off) | `11_0` requests only that level and uses no optional features, even on newer GPUs. `max` allows optional features where the device has them. The DX11 and DX11 Performance launchers use `max`; the Momentum profile chooses capability-checked settings |
 | `d3d11_adapter` | `-1` | DXGI adapter index. `-1`: a physical one, high-performance first. `-2`: WARP |
 | `d3d11_memory_budget_mb` | `0` | Video memory to assume. `1280` simulates a GTX 570. `0`: what the adapter reports |
 | `d3d11_present_idleclean_sync` | `false` | Same wait as the port's `d3d12_present_idleclean_sync`. The launchers enable it for Direct3D 12 only. Direct3D 11 orders uploads and rendering itself, so here it only makes the CPU and the GPU take turns |
@@ -112,3 +112,5 @@ Added here:
 - the backend selection and feature level policy, and the tests
 
 No code was taken from GPL projects. The Shift and Catalyst ports were only read for reference.
+
+See [Momentum hardware profiles](D3D11_MOMENTUM.md) for opt-in GF110 and RDNA2 tuning.

@@ -32,12 +32,17 @@ REXCVAR_DEFINE_INT32(d3d11_adapter, -1, "UI/D3D11",
                      "high-performance one first; -2 for WARP)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
-REXCVAR_DEFINE_STRING(d3d11_feature_level, "11_0", "UI/D3D11",
+REXCVAR_DEFINE_STRING(d3d11_hardware_profile, "off", "UI/D3D11",
+                      "Experimental hardware policy: off, auto, gf110, rdna2. Explicit profiles are A/B overrides")
+    .allowed({"off", "auto", "gf110", "rdna2"})
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+REXCVAR_DEFINE_STRING(d3d11_feature_level, "profile", "UI/D3D11",
                       "Direct3D 11 feature level policy. 11_0: request only the feature level "
                       "11_0 and use no optional features, on every GPU, so what's drawn is what a "
                       "Fermi or TeraScale 2 GPU would be asked to draw. max: allow the feature "
-                      "level 11_1 and optional features where the device has them")
-    .allowed({"11_0", "max"})
+                      "level 11_1 and optional features where the device has them; profile: allow modern features only for RDNA2")
+    .allowed({"11_0", "max", "profile"})
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 REXCVAR_DEFINE_BOOL(d3d11_present_separate_state, true, "UI/D3D11",
@@ -199,16 +204,11 @@ bool D3D11Provider::Initialize() {
     dxgi_factory2_ = nullptr;
   }
 
-  feature_level_11_0_compatibility_ = REXCVAR_GET(d3d11_feature_level) != "max";
-  const D3D_FEATURE_LEVEL* const kFeatureLevels =
-      kAllFeatureLevels + (feature_level_11_0_compatibility_ ? 1 : 0);
-  const UINT kFeatureLevelCount =
-      UINT(rex::countof(kAllFeatureLevels)) - (feature_level_11_0_compatibility_ ? 1 : 0);
-
-  auto adapter_supports_11_0 = [&, this](IDXGIAdapter1* adapter) {
-    // With null device / context pointers, only checks the support.
+  // Probe FL11_0 on every candidate. Optional features must not affect
+  // selection, nor reject old D3D11 runtimes that don't recognize FL11_1.
+  auto adapter_supports_11_0 = [this](IDXGIAdapter1* adapter) {
     return SUCCEEDED(pfn_d3d11_create_device_(adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0,
-                                              kFeatureLevels, kFeatureLevelCount,
+                                              kAllFeatureLevels + 1, 1,
                                               D3D11_SDK_VERSION, nullptr, nullptr, nullptr));
   };
 
@@ -275,6 +275,17 @@ bool D3D11Provider::Initialize() {
   adapter_name_ = WideToUtf8(adapter_desc.Description);
   adapter_dedicated_video_memory_ = adapter_desc.DedicatedVideoMemory;
   adapter_is_software_ = (adapter_desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
+  hardware_profile_ = SelectHardwareProfile(REXCVAR_GET(d3d11_hardware_profile),
+                                             adapter_desc.VendorId, adapter_desc.DeviceId,
+                                             adapter_is_software_);
+  feature_level_11_0_compatibility_ =
+      !UseModernFeatures(REXCVAR_GET(d3d11_feature_level), hardware_profile_);
+  const D3D_FEATURE_LEVEL* feature_levels =
+      kAllFeatureLevels + (feature_level_11_0_compatibility_ ? 1 : 0);
+  UINT feature_level_count = feature_level_11_0_compatibility_ ? 1 : 2;
+  REXGPU_INFO("Direct3D 11 hardware profile: {} (requested {})",
+              HardwareProfileName(hardware_profile_), REXCVAR_GET(d3d11_hardware_profile));
+
   LARGE_INTEGER driver_version;
   if (SUCCEEDED(adapter_->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver_version))) {
     adapter_driver_version_ = fmt::format(
@@ -293,11 +304,28 @@ bool D3D11Provider::Initialize() {
   ID3D11DeviceContext* immediate_context = nullptr;
   D3D_FEATURE_LEVEL feature_level = D3D_FEATURE_LEVEL(0);
   HRESULT create_result = E_FAIL;
+  auto create_device = [&](UINT flags) {
+    HRESULT result = pfn_d3d11_create_device_(
+        adapter_, D3D_DRIVER_TYPE_UNKNOWN, nullptr, flags,
+        feature_levels, feature_level_count, D3D11_SDK_VERSION,
+        &device, &feature_level, &immediate_context);
+    if (result == E_INVALIDARG && feature_level_count == 2) {
+      // Windows 7's original runtime doesn't recognize 11_1. Preserve
+      // explicit adapter selection and retry with the legacy feature level.
+      if (immediate_context) { immediate_context->Release(); immediate_context = nullptr; }
+      if (device) { device->Release(); device = nullptr; }
+      feature_levels = kAllFeatureLevels + 1;
+      feature_level_count = 1;
+      feature_level_11_0_compatibility_ = true;
+      result = pfn_d3d11_create_device_(
+          adapter_, D3D_DRIVER_TYPE_UNKNOWN, nullptr, flags,
+          feature_levels, feature_level_count, D3D11_SDK_VERSION,
+          &device, &feature_level, &immediate_context);
+    }
+    return result;
+  };
   if (debug) {
-    create_result = pfn_d3d11_create_device_(
-        adapter_, D3D_DRIVER_TYPE_UNKNOWN, nullptr, create_flags | D3D11_CREATE_DEVICE_DEBUG,
-        kFeatureLevels, kFeatureLevelCount, D3D11_SDK_VERSION, &device,
-        &feature_level, &immediate_context);
+    create_result = create_device(create_flags | D3D11_CREATE_DEVICE_DEBUG);
     if (FAILED(create_result)) {
       // DXGI_ERROR_SDK_COMPONENT_MISSING if the SDK layers aren't installed.
       REXLOG_WARN(
@@ -308,10 +336,7 @@ bool D3D11Provider::Initialize() {
     }
   }
   if (!debug) {
-    create_result = pfn_d3d11_create_device_(
-        adapter_, D3D_DRIVER_TYPE_UNKNOWN, nullptr, create_flags, kFeatureLevels,
-        kFeatureLevelCount, D3D11_SDK_VERSION, &device, &feature_level,
-        &immediate_context);
+    create_result = create_device(create_flags);
   }
   if (FAILED(create_result) || !device || !immediate_context) {
     REXLOG_ERROR("Failed to create a Direct3D 11 feature level 11_0 device (HRESULT 0x{:08X})",

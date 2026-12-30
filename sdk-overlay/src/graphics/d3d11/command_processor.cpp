@@ -225,14 +225,23 @@ bool D3D11CommandProcessor::AwaitGpuIdle() {
   }
   ID3D11DeviceContext* context = GetContext();
   context->End(idle_query_.Get());
-  // The first GetData without DONOTFLUSH submits the pending commands.
+  // Wait for the event, submitting outstanding commands if required.
+  const bool single_flush = render_target_cache_ && render_target_cache_->optimizations().queryflush;
+  bool flushed = false;
   while (true) {
-    HRESULT result = context->GetData(idle_query_.Get(), nullptr, 0, 0);
+    HRESULT result = context->GetData(idle_query_.Get(), nullptr, 0, single_flush ? D3D11_ASYNC_GETDATA_DONOTFLUSH : 0);
     if (result == S_OK) {
       break;
     }
     if (FAILED(result) || CheckDeviceLost() || IsShutdownRequested()) {
       return false;
+    }
+    if (single_flush && !flushed) {
+      // A DONOTFLUSH poll cannot submit an outstanding event query. Flush once,
+      // then poll without making the driver repeatedly try to submit work.
+      context->Flush();
+      flushed = true;
+      telemetry_.Add(GpuTelemetry::kFenceExplicitFlushes);
     }
     std::this_thread::yield();
   }
@@ -308,13 +317,22 @@ bool D3D11CommandProcessor::AwaitFrame(uint64_t frame) {
     return false;
   }
   ID3D11DeviceContext* context = GetContext();
+  const bool single_flush = render_target_cache_ && render_target_cache_->optimizations().queryflush;
+  bool flushed = false;
   while (true) {
-    HRESULT result = context->GetData(query, nullptr, 0, 0);
+    HRESULT result = context->GetData(query, nullptr, 0, single_flush ? D3D11_ASYNC_GETDATA_DONOTFLUSH : 0);
     if (result == S_OK) {
       break;
     }
     if (FAILED(result) || CheckDeviceLost() || IsShutdownRequested()) {
       return false;
+    }
+    if (single_flush && !flushed) {
+      // A DONOTFLUSH poll cannot submit an outstanding event query. Flush once,
+      // then poll without making the driver repeatedly try to submit work.
+      context->Flush();
+      flushed = true;
+      telemetry_.Add(GpuTelemetry::kFenceExplicitFlushes);
     }
     std::this_thread::yield();
   }
@@ -652,6 +670,10 @@ bool D3D11CommandProcessor::SetupContext() {
       {"native_2x_msaa", render_target_cache_->msaa_2x_supported() ? "true" : "false"},
       {"memory_budget_mb", fmt::format("{}", REXCVAR_GET(d3d11_memory_budget_mb))},
       {"optimizations", render_target_cache_->optimizations().ToString()},
+      {"hardware_profile", std::string(ui::d3d11::HardwareProfileName(provider.GetHardwareProfile()))},
+      {"hardware_profile_requested", rex::cvar::Query<std::string>("d3d11_hardware_profile")},
+      {"stencil_reference_supported", provider.IsPSSpecifiedStencilReferenceSupported() ? "true" : "false"},
+      {"constant_buffer_ring", cbuffer_ring_ ? "true" : "false"},
       {"detailed_gpu_profiling", REXCVAR_GET(d3d11_gpu_profiling) ? "true" : "false"},
       {"build", REX_GPU_BUILD},
       {"stencil_transfer_scan",
@@ -2464,18 +2486,38 @@ void D3D11CommandProcessor::UpdateMemoryStatistics() {
                           render_target_cache_->GetEdramBufferBytes() +
                           memexport_pixel_buffer_size_ + memexport_index_buffer_size_ +
                           resolve_downscale_buffer_size_;
-  uint64_t budget = uint64_t(std::max(REXCVAR_GET(d3d11_memory_budget_mb), int32_t(0))) << 20;
-  bool is_budget_explicit = budget != 0;
-  if (!is_budget_explicit) {
-    budget = provider.GetAdapterDedicatedVideoMemory();
-  }
+  const uint64_t explicit_budget =
+      uint64_t(std::max(REXCVAR_GET(d3d11_memory_budget_mb), int32_t(0))) << 20;
+  const auto& optimizations = render_target_cache_->optimizations();
+  const uint64_t dedicated = provider.GetAdapterDedicatedVideoMemory();
+
+  // Query once per frame when actively using the budget, or for telemetry.
+  // No query is required on old drivers or the legacy non-recording path.
+  DXGI_QUERY_VIDEO_MEMORY_INFO video_memory_info = {};
+  Microsoft::WRL::ComPtr<IDXGIAdapter3> adapter3;
+  bool have_video_memory_info =
+      ((optimizations.budgetaware && !provider.IsAdapterSoftware()) || telemetry_.IsRecording()) &&
+      SUCCEEDED(provider.GetAdapter()->QueryInterface(IID_PPV_ARGS(&adapter3))) &&
+      SUCCEEDED(adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL,
+                                               &video_memory_info));
+  const uint64_t budget = ui::d3d11::EffectiveMemoryBudget(
+      explicit_budget, dedicated, have_video_memory_info ? video_memory_info.Budget : 0,
+      optimizations.budgetaware && !provider.IsAdapterSoftware());
+  const uint64_t estimated_usage = render_target_bytes + scaled_resolve_bytes + buffer_bytes +
+                                   texture_cache_->GetTextureMemoryBytes();
+  // Trim only under actual budget pressure (or a deliberately low test budget).
+  render_target_cache_->SetMemoryPressure(
+      optimizations.trimtargets &&
+      (ui::d3d11::IsMemoryPressure(estimated_usage, budget) ||
+       (!explicit_budget && have_video_memory_info && !provider.IsAdapterSoftware() &&
+        ui::d3d11::IsMemoryPressure(video_memory_info.CurrentUsage, video_memory_info.Budget))));
   // What can't be evicted, and some memory for what's allocated by the driver and
   // the other applications, including the window compositor.
   uint64_t reserved = render_target_bytes + scaled_resolve_bytes + buffer_bytes +
                       std::min(budget / 10, uint64_t(256) << 20);
   // Integrated GPUs report nearly no dedicated memory.
   constexpr uint64_t kMinTextureBudget = uint64_t(64) << 20;
-  if (is_budget_explicit || budget >= (uint64_t(1) << 30)) {
+  if (explicit_budget || dedicated >= (uint64_t(1) << 30)) {
     texture_cache_->SetMemoryBudget(
         std::max(budget > reserved ? budget - reserved : uint64_t(0), kMinTextureBudget));
   } else {
@@ -2489,12 +2531,7 @@ void D3D11CommandProcessor::UpdateMemoryStatistics() {
     telemetry_.Set(GpuTelemetry::kScaledResolveBytes, scaled_resolve_bytes);
     telemetry_.Set(GpuTelemetry::kBufferBytes, buffer_bytes);
     telemetry_.Set(GpuTelemetry::kMemoryBudgetBytes, budget);
-    // Only informational, DXGI 1.4 on Windows 10 and later, not a Direct3D feature.
-    Microsoft::WRL::ComPtr<IDXGIAdapter3> adapter3;
-    DXGI_QUERY_VIDEO_MEMORY_INFO video_memory_info;
-    if (SUCCEEDED(provider.GetAdapter()->QueryInterface(IID_PPV_ARGS(&adapter3))) &&
-        SUCCEEDED(adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL,
-                                                 &video_memory_info))) {
+    if (have_video_memory_info) {
       telemetry_.Set(GpuTelemetry::kAdapterMemoryUsedBytes, video_memory_info.CurrentUsage);
       telemetry_.Set(GpuTelemetry::kAdapterMemoryBudgetBytes, video_memory_info.Budget);
     }

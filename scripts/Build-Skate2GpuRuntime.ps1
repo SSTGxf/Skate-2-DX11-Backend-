@@ -33,10 +33,10 @@ try {
         '-DREXGLUE_BUILD_TESTS=OFF', '-DREXGLUE_BUILD_GPU_TESTS=ON',
         '-DREXGLUE_ENABLE_PERF_COUNTERS=ON', '-DREXGLUE_ENABLE_RELEASE_PERF_COUNTERS=ON')
     Invoke-Native cmake @('--build', 'out/build/win-amd64', '--config', 'Release', '--target', 'rexruntime',
-        'rexgpu-xenos', 'gpu_backend_test', 'd3d11_unit_test', '--parallel', "$Jobs")
+        'rexgpu-xenos', 'gpu_backend_test', 'd3d11_unit_test', 'd3d11_hardware_profile_test', '--parallel', "$Jobs")
 } finally { Pop-Location }
 $output = Join-Path $sdkSource 'out\win-amd64\Release'
-foreach ($name in @('rexruntime.dll', 'rexgpu-xenos.dll', 'gpu_backend_test.exe', 'd3d11_unit_test.exe')) {
+foreach ($name in @('rexruntime.dll', 'rexgpu-xenos.dll', 'gpu_backend_test.exe', 'd3d11_unit_test.exe', 'd3d11_hardware_profile_test.exe')) {
     if (-not (Test-Path -LiteralPath (Join-Path $output $name) -PathType Leaf)) { throw "The build didn't produce $name." }
 }
 Write-Host "Runtime ready in $output"

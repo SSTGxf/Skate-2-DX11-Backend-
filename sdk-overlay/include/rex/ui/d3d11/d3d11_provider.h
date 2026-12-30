@@ -13,6 +13,7 @@
 #include <unordered_map>
 
 #include <rex/ui/d3d11/d3d11_api.h>
+#include <rex/ui/d3d11/hardware_profile.h>
 #include <rex/ui/graphics_provider.h>
 
 namespace rex::ui::d3d11 {
@@ -108,6 +109,7 @@ class D3D11Provider : public GraphicsProvider {
   const std::string& GetAdapterDriverVersion() const { return adapter_driver_version_; }
   uint64_t GetAdapterDedicatedVideoMemory() const { return adapter_dedicated_video_memory_; }
   bool IsAdapterSoftware() const { return adapter_is_software_; }
+  HardwareProfile GetHardwareProfile() const { return hardware_profile_; }
   // The level D3D11CreateDevice returned.
   D3D_FEATURE_LEVEL GetFeatureLevel() const { return feature_level_; }
   // Whether only the feature level 11_0 without optional features is used even if
@@ -170,6 +172,7 @@ class D3D11Provider : public GraphicsProvider {
   std::string adapter_driver_version_;
   uint64_t adapter_dedicated_video_memory_ = 0;
   bool adapter_is_software_ = false;
+  HardwareProfile hardware_profile_ = HardwareProfile::kOff;
   bool feature_level_11_0_compatibility_ = true;
   bool ps_specified_stencil_reference_supported_ = false;
   D3D_FEATURE_LEVEL feature_level_ = D3D_FEATURE_LEVEL(0);

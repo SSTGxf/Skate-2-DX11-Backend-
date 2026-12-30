@@ -139,6 +139,7 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
 
   const Statistics& statistics() const { return statistics_; }
   const Optimizations& optimizations() const { return optimizations_; }
+  void SetMemoryPressure(bool pressure) { memory_pressure_ = pressure; }
   // Null if not used.
   const EdramTracker* tracker() const { return tracker_.get(); }
   void BeginFrame() override;
@@ -617,6 +618,7 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
   const memory::Memory& memory_;
   ShaderInterpreter coverage_interpreter_;
   uint64_t frame_ = 0;
+  bool memory_pressure_ = false;
   uint32_t trace_frames_remaining_ = 0;
   bool is_tracing_ = false;
   const char* trace_reason_ = "";

@@ -12,6 +12,8 @@ Most of this can't be needed by the game. The likely reason is the way the game 
 
 ## Switches
 
+Momentum adds opt-in hardware presets and four individually selectable switches; see [Momentum](D3D11_MOMENTUM.md). The existing `all` set is retained for A/B comparisons.
+
 `--d3d11_optimizations=` takes `none` (the default, and the behavior before v0.2.0), `v0.2` (only the ones that version had), `all`, or names with commas. A minus excludes one: `all,-lazy`. An unknown name is an error, not ignored. From the scripts: `-Optimizations "all,-lazy"`.
 
 | Name | What it does | Needs |

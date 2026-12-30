@@ -165,17 +165,18 @@ void D3D11SharedMemory::OnResolved(uint32_t start, uint32_t length) {
 }
 
 uint32_t D3D11SharedMemory::GetReadAheadPageCount(uint32_t page_end) {
-  // Only after this much in a frame. Usually, little is uploaded, and pages that aren't needed
-  // would have to be watched for changes for nothing.
-  constexpr uint64_t kMinimumFrameBytes = 1 << 20;
-  // To the end of the block of this size.
-  constexpr uint32_t kBlockBytes = 1 << 18;
+  const auto profile = command_processor_.GetD3D11Provider().GetHardwareProfile();
+  const uint64_t minimum_frame_bytes = ui::d3d11::ReadAheadThresholdBytes(profile);
+  const uint32_t block_bytes = ui::d3d11::ReadAheadBlockBytes(profile);
   if (!is_read_ahead_enabled_ ||
-      command_processor_.telemetry().GetFrame(GpuTelemetry::kUploadBytes) < kMinimumFrameBytes) {
+      command_processor_.telemetry().GetFrame(GpuTelemetry::kUploadBytes) < minimum_frame_bytes) {
     return 0;
   }
-  const uint32_t block_pages = kBlockBytes >> page_size_log2();
-  const uint32_t remaining = (block_pages - page_end % block_pages) % block_pages;
+  const uint32_t block_pages = block_bytes >> page_size_log2();
+  const uint32_t total_pages = kBufferSize >> page_size_log2();
+  if (!block_pages || page_end >= total_pages) return 0;
+  const uint32_t remaining = std::min((block_pages - page_end % block_pages) % block_pages,
+                                      total_pages - page_end);
   uint32_t count = remaining ? GetInvalidPageCount(page_end, remaining) : 0;
 #if REX_PLATFORM_WIN32
   // Nobody has said that the game has allocated these pages.
