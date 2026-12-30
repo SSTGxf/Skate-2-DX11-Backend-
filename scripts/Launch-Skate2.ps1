@@ -18,6 +18,8 @@ param(
     [ValidateSet('d3d12', 'd3d11')][string]$Backend,
     # Direct3D 11 only. 11_0: what a GeForce GTX 400/500 supports, on any GPU. max: also optional features.
     [ValidateSet('11_0', 'max')][string]$FeatureLevel,
+    # DX11 host output cap, independent of the guest FrameRate mode. 0 = unlimited.
+    [ValidateRange(0, 240)][int]$OutputFps,
     # Direct3D 11 only. Video memory to assume, such as 1280 for a GeForce GTX 570. 0 for the actual size.
     [ValidateRange(0, 65536)][int]$MemoryBudgetMB,
     # Direct3D 11 only. Direct3D debug layer (needs the Graphics Tools optional feature of Windows).
@@ -44,6 +46,9 @@ try {
         throw 'skate2.exe is missing. If you downloaded the source, follow docs/BUILD.md. If you have a player package, extract all of its files before launching.'
     }
 
+    if ($PSBoundParameters.ContainsKey('OutputFps') -and $Backend -ne 'd3d11') {
+        throw '-OutputFps needs -Backend d3d11.'
+    }
     if ($Backend -eq 'd3d11' -or $Telemetry) {
         # An older runtime ignores the options it doesn't know, and would use Direct3D 12.
         $hasD3D11 = $true
@@ -54,6 +59,13 @@ try {
         }
         if (-not $hasD3D11) {
             throw 'The installed runtime has no Direct3D 11 support. Copy rexruntime.dll and rexgpu-xenos.dll from the Direct3D 11 package beside skate2.exe. Direct3D 12 was not started instead.'
+        }
+    }
+
+    if ($PSBoundParameters.ContainsKey('OutputFps')) {
+        $runtime = Join-Path (Split-Path -Parent $executable) 'rexruntime.dll'
+        if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($runtime)).Contains('d3d11_output_fps_limit')) {
+            throw 'The installed DX11 runtime does not support the native output FPS limiter. Install the updated runtime.'
         }
     }
 
@@ -91,6 +103,7 @@ try {
         $arguments += '--d3d11_present_idleclean_sync=' + ([bool]$PresentIdleCleanSync).ToString().ToLowerInvariant()
         if ($PSBoundParameters.ContainsKey('Adapter')) { $arguments += "--d3d11_adapter=$Adapter" }
         if ($FeatureLevel) { $arguments += "--d3d11_feature_level=$FeatureLevel" }
+        if ($PSBoundParameters.ContainsKey('OutputFps')) { $arguments += "--d3d11_output_fps_limit=$OutputFps" }
         if ($PSBoundParameters.ContainsKey('MemoryBudgetMB')) { $arguments += "--d3d11_memory_budget_mb=$MemoryBudgetMB" }
         if ($DebugLayer) { $arguments += '--d3d11_debug=true' }
     } elseif ($FeatureLevel -or $DebugLayer -or $PSBoundParameters.ContainsKey('MemoryBudgetMB')) {

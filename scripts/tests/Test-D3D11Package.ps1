@@ -28,6 +28,11 @@ Assert ([IO.File]::ReadAllText((Join-Path $game 'userdata\save')) -eq 'original 
 # With the new runtime, the launcher gets as far as looking for the game.
 $result = Invoke-Script $launcher '-Backend d3d11 -CheckOnly'
 Assert ($result.ExitCode -ne 0 -and $result.Output -match 'Game data is missing') "Unexpected: $($result.Output)"
+# An explicit output cap must be accepted only with the updated DX11 runtime.
+$result = Invoke-Script $launcher '-Backend d3d11 -OutputFps 30 -CheckOnly'
+Assert ($result.ExitCode -ne 0 -and $result.Output -match 'Game data is missing') "Unexpected cap check: $($result.Output)"
+$result = Invoke-Script $launcher '-Backend d3d12 -OutputFps 30 -CheckOnly'
+Assert ($result.ExitCode -ne 0 -and $result.Output -match 'needs -Backend d3d11') "Unexpected backend guard: $($result.Output)"
 # With an old one, it must not start, as Direct3D 12 would be used.
 [IO.File]::WriteAllText((Join-Path $game 'rexgpu-xenos.dll'), 'old')
 $result = Invoke-Script $launcher '-Backend d3d11 -CheckOnly'
