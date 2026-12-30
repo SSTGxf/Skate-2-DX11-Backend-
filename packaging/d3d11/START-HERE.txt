@@ -22,7 +22,10 @@ run in the game. That's what this package is for.
      Launch Skate 2 - DX12.cmd               the same as DX11.cmd, with Direct3D 12
      Launch Skate 2 - DX11 Diagnostics.cmd   1x, unlimited FPS, detailed logs (slower)
    The DX11 ones save statistics in logs\performance.
-4. "Restore Original Runtime.cmd" puts the original files back.
+4. For SplitFrame, set F4 > UI/D3D11 > d3d11_output_fps_limit to 30 and close F4.
+   0 = unlimited, 40/60 or any integer 1-240 also accepted. See docs\D3D11_BACKEND.md.
+   This caps host output, not guest simulation; verify actual captured FPS.
+5. "Restore Original Runtime.cmd" puts the original files back.
 
 Direct3D 12 is never started when Direct3D 11 fails. The launcher shows an error instead.
 

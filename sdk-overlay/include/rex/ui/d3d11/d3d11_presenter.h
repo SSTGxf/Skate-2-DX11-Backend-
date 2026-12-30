@@ -17,6 +17,7 @@
 
 #include <rex/ui/d3d11/d3d11_fsr.h>
 #include <rex/ui/d3d11/d3d11_provider.h>
+#include <rex/ui/d3d11/output_frame_pacer.h>
 #include <rex/ui/presenter.h>
 #include <rex/ui/surface.h>
 
@@ -310,6 +311,7 @@ class D3D11Presenter final : public Presenter {
   std::array<GuestOutputTexture, kGuestOutputMailboxSize> guest_output_textures_;
 
   PaintContext paint_context_;
+  OutputFramePacer output_frame_pacer_;
 
   uint64_t guest_output_sequence_ = 0;
   // Only for painting.

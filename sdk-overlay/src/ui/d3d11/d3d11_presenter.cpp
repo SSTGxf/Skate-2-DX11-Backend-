@@ -59,6 +59,12 @@ REXCVAR_DEFINE_BOOL(d3d11_present_measure_overlay, false, "UI/D3D11",
                     "For testing, look for overlays drawing even if no known one is loaded")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+REXCVAR_DEFINE_INT32(d3d11_output_fps_limit, 0, "UI/D3D11",
+                     "Host gameplay presentation cap in FPS: 0 = unlimited; 30, 40, 60 or custom "
+                     "1-240. Leaves guest rendering, vblank and clocks unchanged. UI draws bypass cap.")
+    .range(0, 240)
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+
 namespace rex::ui::d3d11 {
 
 // Generated with src/ui/shaders/compile-d3d11.sh.
@@ -378,6 +384,7 @@ D3D11Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
 }
 
 void D3D11Presenter::DisconnectPaintingFromSurfaceFromUIThreadImpl() {
+  output_frame_pacer_.Reset();
   paint_context_.DestroySwapChain(provider_.GetImmediateContext());
 }
 
@@ -693,6 +700,20 @@ Presenter::PaintResult D3D11Presenter::PaintAndPresentImpl(bool execute_ui_drawe
   if (!AwaitPresentQueue(is_painting_from_guest_output_thread_ ? 0 : 100) &&
       is_painting_from_guest_output_thread_) {
     return PaintResult::kNotPresentedBusy;
+  }
+  // The base Presenter serializes painting across the guest and UI threads.
+  // Never sleep here: the guest GPU thread may own paint_mode_mutex_. Drop
+  // only the host paint, leaving the latest guest mailbox image available.
+  // Keep F4/menu UI functional even when the guest stops submitting frames.
+  const int32_t limit = REXCVAR_GET(d3d11_output_fps_limit);
+  if (execute_ui_drawers || limit == 0) {
+    output_frame_pacer_.Reset();
+  } else {
+    const auto now = std::chrono::duration_cast<OutputFramePacer::Time>(
+        std::chrono::steady_clock::now().time_since_epoch());
+    if (!output_frame_pacer_.Admit(limit, now)) {
+      return PaintResult::kNotPresented;
+    }
   }
   const float kBackBufferClearColor[] = {0.0f, 0.0f, 0.0f, 1.0f};
   bool back_buffer_cleared = false;
