@@ -46,9 +46,9 @@ REXCVAR_DEFINE_BOOL(d3d11_contiguous_depth_resolve, true, "GPU/D3D11",
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // Off until validated on the hardware, see docs/D3D11_OPTIMIZATIONS.md of the title.
 REXCVAR_DEFINE_STRING(d3d11_optimizations, "profile", "GPU/D3D11",
-                      "Optional optimizations: profile (none with profile off), none, all, or names separated with commas (clear, "
+                      "Optional optimizations: overdrive, profile (none with profile off), none, all, or names separated with commas (clear, "
                       "overwrite, lazy, stencil, known, batching, extent, resolve, shaders, "
-                      "memory, transfercache, budgetaware, trimtargets, queryflush). A name with a minus is excluded, such as profile,-lazy")
+                      "memory, transfercache, budgetaware, trimtargets, queryflush, resident, resolveconstants, adaptiveupload). A name with a minus is excluded, such as profile,-lazy")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(d3d11_transfer_trace, 0, "GPU/D3D11",
                      "Log everything done with the EDRAM contents in this number of frames, one in "
@@ -514,6 +514,8 @@ void D3D11RenderTargetCache::Shutdown(bool from_destructor) {
   tracker_.reset();
   tracked_render_targets_.clear();
   dumped_tiles_ = {};
+  resident_edram_.Reset();
+  cached_constants_ = {};
   done_resolves_.clear();
   dump_shaders_.clear();
   transfer_shaders_.clear();
@@ -627,6 +629,7 @@ void D3D11RenderTargetCache::DestroyUnusedRenderTargetsIfNeeded() {
           tracked_render_targets_[render_target.tracked_] = nullptr;
         }
         done_resolves_.clear();
+        resident_edram_.Reset();
         for (DumpedTile& tile : dumped_tiles_) {
           if (tile.render_target == &render_target) {
             tile = {};
@@ -667,12 +670,29 @@ void D3D11RenderTargetCache::UpdateTrackedOwners() {
                       render_target.key().GetDebugName(),
                       previous ? tracked_render_targets_[previous]->key().GetDebugName() : "none");
         }
+        if (optimizations_.resident) resident_edram_.Invalidate(tile, part_end - tile);
         tracker_->SetOwner(target, tile, part_end);
         ++render_target.content_serial_;
       }
       tile = part_end;
     }
   });
+}
+
+void D3D11RenderTargetCache::InvalidateResidentPixels(
+    RenderTargetKey key, const EdramTracker::Rectangle& rectangle) {
+  if (resident_edram_.Empty()) return;
+  if (key.Is64bpp()) {
+    resident_edram_.Reset();
+    return;
+  }
+  const uint32_t tile_width =
+      xenos::kEdramTileWidthSamples >> uint32_t(key.msaa_samples >= xenos::MsaaSamples::k4X);
+  const uint32_t tile_height =
+      xenos::kEdramTileHeightSamples >> uint32_t(key.msaa_samples >= xenos::MsaaSamples::k2X);
+  resident_edram_.InvalidatePixels(key.base_tiles, key.GetPitchTiles(), tile_width, tile_height,
+                                  rectangle.left, rectangle.top, rectangle.right,
+                                  rectangle.bottom);
 }
 
 void D3D11RenderTargetCache::PrepareDraw(const draw_util::ViewportInfo& viewport,
@@ -706,7 +726,7 @@ void D3D11RenderTargetCache::PrepareDraw(const draw_util::ViewportInfo& viewport
       ++static_cast<D3D11RenderTarget*>(render_targets[i])->content_serial_;
     }
   }
-  if (!tracker_) {
+  if (!tracker_ && !optimizations_.resident) {
     return;
   }
 
@@ -723,9 +743,17 @@ void D3D11RenderTargetCache::PrepareDraw(const draw_util::ViewportInfo& viewport
                              scissor.offset[1] + scissor.extent[1]) +
                     scale_y - 1) /
                    scale_y;
-  if (touched.IsEmpty()) {
-    return;
+  if (optimizations_.resident && !resident_edram_.Empty()) {
+    // Scissor alone is conservative even for primitives expanded by the rasterizer.
+    const EdramTracker::Rectangle scissor_guest = {
+        scissor.offset[0] / scale_x, scissor.offset[1] / scale_y,
+        (scissor.offset[0] + scissor.extent[0] + scale_x - 1) / scale_x,
+        (scissor.offset[1] + scissor.extent[1] + scale_y - 1) / scale_y};
+    for (uint32_t i = 0; i < 1 + xenos::kMaxColorRenderTargets; ++i) {
+      if (written[i]) InvalidateResidentPixels(render_targets[i]->key(), scissor_guest);
+    }
   }
+  if (!tracker_ || touched.IsEmpty()) return;
 
   bool is_needed[1 + xenos::kMaxColorRenderTargets] = {};
   bool any_needed = false, any_coverage_useful = false;
@@ -991,12 +1019,12 @@ bool D3D11RenderTargetCache::Resolve(const memory::Memory& memory,
               ? edram_raw_srv_.Get()
               : edram_uint_srvs_[copy_shader_info.source_bpe_log2 - 2].Get();
       bool constants_uploaded =
-          IsDrawResolutionScaled()
+          (is_repeated && optimizations_.resolveconstants) || (IsDrawResolutionScaled()
               ? UploadConstants(constants_large_.Get(), &copy_shader_constants.dest_relative,
                                 sizeof(copy_shader_constants.dest_relative))
               : UploadConstants(constants_large_.Get(), &copy_shader_constants,
-                                sizeof(copy_shader_constants));
-      if (is_direct) {
+                                sizeof(copy_shader_constants)));
+      if (is_direct && !(is_repeated && optimizations_.resolveconstants)) {
         constants_uploaded &= UploadConstants(constants_small_[kDumpCbufferPitches].Get(),
                                               direct.source_offset, 4 * sizeof(uint32_t));
       }
@@ -1122,6 +1150,7 @@ bool D3D11RenderTargetCache::ResolveClearTracked(const draw_util::ResolveInfo& r
     auto& render_target = *static_cast<D3D11RenderTarget*>(render_targets[i]);
     render_target.last_used_frame_ = frame_;
     ++render_target.content_serial_;
+    if (optimizations_.resident) InvalidateResidentPixels(render_target.key(), tracked_rectangle);
     bool is_value_uniform = !render_target.key().Is64bpp() ||
                             uint32_t(clear_values[i]) == uint32_t(clear_values[i] >> 32);
     bool is_deferred = tracker_->Clear(render_target.tracked_, tracked_rectangle,
@@ -1466,6 +1495,17 @@ ID3D11ComputeShader* D3D11RenderTargetCache::GetOrCreateDumpShader(DumpPipelineK
 }
 
 bool D3D11RenderTargetCache::UploadConstants(ID3D11Buffer* buffer, const void* data, size_t size) {
+  CachedConstants* cached = nullptr;
+  if (optimizations_.resolveconstants) {
+    for (size_t i = 0; i < std::size(constants_small_); ++i) {
+      if (buffer == constants_small_[i].Get()) cached = &cached_constants_[i];
+    }
+    if (buffer == constants_large_.Get()) cached = &cached_constants_.back();
+    if (cached && cached->size >= size && !std::memcmp(cached->bytes.data(), data, size)) {
+      command_processor_.telemetry().Add(GpuTelemetry::kTransferConstantUploadsSkipped);
+      return true;
+    }
+  }
   ID3D11DeviceContext* context = command_processor_.GetContext();
   D3D11_MAPPED_SUBRESOURCE mapped;
   if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
@@ -1473,6 +1513,10 @@ bool D3D11RenderTargetCache::UploadConstants(ID3D11Buffer* buffer, const void* d
   }
   std::memcpy(mapped.pData, data, size);
   context->Unmap(buffer, 0);
+  if (cached) {
+    cached->size = size <= cached->bytes.size() ? size : 0;
+    std::memcpy(cached->bytes.data(), data, cached->size);
+  }
   return true;
 }
 
@@ -1557,6 +1601,7 @@ void D3D11RenderTargetCache::StoreHostDepth(D3D11RenderTarget& render_target,
       is_set_up = true;
       // This buffer is used for resolves too.
       dumped_tiles_ = {};
+      resident_edram_.Reset();
       // A texture bound for output can't be read.
       context->OMSetRenderTargets(0, nullptr, nullptr);
       InvalidateRenderTargetBindings();
@@ -1633,6 +1678,15 @@ void D3D11RenderTargetCache::PerformTransfersAndResolveClears(
 
       BindTransferDestination(dest);
       ++dest.content_serial_;
+      if (optimizations_.resident) {
+        if (dest_key.Is64bpp()) {
+          resident_edram_.Reset();
+        } else {
+          for (const Transfer& transfer : transfers) {
+            resident_edram_.Invalidate(transfer.start_tiles, transfer.end_tiles - transfer.start_tiles);
+          }
+        }
+      }
 
       // Gather the invocations and sort them to reduce state and binding
       // switches.
@@ -1974,6 +2028,15 @@ void D3D11RenderTargetCache::CopyTiles(EdramTracker::Target dest_target,
   RenderTargetKey dest_key = dest.key();
   uint32_t dest_pitch_tiles = dest_key.GetPitchTiles();
   bool dest_is_64bpp = dest_key.Is64bpp();
+  if (optimizations_.resident) {
+    if (dest_is_64bpp) {
+      resident_edram_.Reset();
+    } else {
+      for (const auto& run : runs) {
+        resident_edram_.Invalidate(run.start_tiles, run.end_tiles - run.start_tiles);
+      }
+    }
+  }
 
   BeginRectangleDraws();
   BindTransferDestination(dest);
@@ -2093,6 +2156,15 @@ void D3D11RenderTargetCache::FillTiles(EdramTracker::Target dest_target,
     return value | (dest_key.Is64bpp() ? uint64_t(value) << 32 : 0);
   };
   bool is_whole = tracker_->CanFillWhole(dest_target, runs);
+  if (optimizations_.resident) {
+    if (is_whole || dest_key.Is64bpp()) {
+      resident_edram_.Reset();
+    } else {
+      for (const auto& run : runs) {
+        resident_edram_.Invalidate(run.start_tiles, run.end_tiles - run.start_tiles);
+      }
+    }
+  }
   if (IsTracing()) {
     for (const EdramTracker::Run& run : runs) {
       REXGPU_INFO("EDRAM trace: fill {}...{} {} aspects {} with {:08X}{}, for {}", run.start_tiles,
@@ -2138,6 +2210,11 @@ void D3D11RenderTargetCache::ResolveClear(D3D11RenderTarget& render_target, uint
   bool is_full = !rectangle.x_pixels && !rectangle.y_pixels &&
                  rectangle.width_pixels * draw_resolution_scale_x() >= render_target.width() &&
                  rectangle.height_pixels * draw_resolution_scale_y() >= render_target.height();
+  if (optimizations_.resident) {
+    if (is_full) resident_edram_.Reset();
+    else InvalidateResidentPixels(key, {rectangle.x_pixels, rectangle.y_pixels,
+        rectangle.x_pixels + rectangle.width_pixels, rectangle.y_pixels + rectangle.height_pixels});
+  }
   rectangle_vertices_.clear();
   AppendRectangle(rectangle);
   Fill(render_target, clear_value, EdramTracker::kMain | EdramTracker::kStencil, is_full);
@@ -2418,7 +2495,13 @@ bool D3D11RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
     return true;
   }
 
-  if (optimizations_.resolve) {
+  const bool use_residency = optimizations_.resident &&
+      uint64_t(dump_rows) * dump_pitch <= EdramResidency::kTileCount &&
+      std::none_of(dump_rectangles_.begin(), dump_rectangles_.end(), [](const auto& rectangle) {
+        return rectangle.render_target->key().Is64bpp();
+      });
+  if (optimizations_.resident && !use_residency) resident_edram_.Reset();
+  if (optimizations_.resolve && !optimizations_.resident) {
     // Skip what's already in the buffer from the previous dumps.
     auto for_each_tile = [&](const ResolveCopyDumpRectangle& rectangle, auto&& function) {
       ResolveCopyDumpRectangle::Dispatch dispatches[ResolveCopyDumpRectangle::kMaxDispatches];
@@ -2471,8 +2554,30 @@ bool D3D11RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
     shader_key.resource_format = render_target.key().resource_format;
     shader_key.swap_columns = swap_columns(&render_target);
     shader_key.is_depth = render_target.key().is_depth;
-    dump_invocations_.emplace_back(rectangle, shader_key);
+    DumpInvocation invocation(rectangle, shader_key);
+    ResolveCopyDumpRectangle::Dispatch dispatches[ResolveCopyDumpRectangle::kMaxDispatches];
+    const uint32_t count = rectangle.GetDispatches(dump_pitch, dump_row_length_used, dispatches);
+    for (uint32_t i = 0; i < count; ++i) {
+      auto dispatch = dispatches[i];
+      if (use_residency) {
+        const uint64_t requested = uint64_t(dispatch.width_tiles) * dispatch.height_tiles;
+        const auto dirty = resident_edram_.DirtyBounds(dump_base + dispatch.offset, dump_pitch,
+            dispatch.width_tiles, dispatch.height_tiles, &render_target, shader_key.swap_columns);
+        statistics_.resident_tiles_requested += requested;
+        statistics_.resident_tiles_reused += requested - uint64_t(dirty.width) * dirty.height;
+        if (dirty.Empty()) {
+          ++statistics_.dumps_skipped;
+          continue;
+        }
+        dispatch.offset += dirty.y * dump_pitch + dirty.x;
+        dispatch.width_tiles = dirty.width;
+        dispatch.height_tiles = dirty.height;
+      }
+      invocation.dispatches[invocation.dispatch_count++] = dispatch;
+    }
+    if (invocation.dispatch_count) dump_invocations_.push_back(invocation);
   }
+  if (dump_invocations_.empty()) return true;
   std::sort(dump_invocations_.begin(), dump_invocations_.end());
 
   ID3D11DeviceContext* context = command_processor_.GetContext();
@@ -2525,10 +2630,8 @@ bool D3D11RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
     }
     DumpOffsets offsets;
     offsets.source_base_tiles = source_key.base_tiles;
-    ResolveCopyDumpRectangle::Dispatch dispatches[ResolveCopyDumpRectangle::kMaxDispatches];
-    uint32_t dispatch_count = rectangle.GetDispatches(dump_pitch, dump_row_length_used, dispatches);
-    for (uint32_t i = 0; i < dispatch_count; ++i) {
-      const ResolveCopyDumpRectangle::Dispatch& dispatch = dispatches[i];
+    for (uint32_t i = 0; i < invocation.dispatch_count; ++i) {
+      const auto& dispatch = invocation.dispatches[i];
       offsets.dispatch_first_tile = dump_base + dispatch.offset;
       if (!UploadConstants(constants_small_[kDumpCbufferOffsets].Get(), &offsets,
                            sizeof(offsets))) {
@@ -2541,11 +2644,14 @@ bool D3D11RenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump
       context->Dispatch((dispatch.width_tiles * draw_resolution_scale_x()) << uint32_t(!is_64bpp),
                         dispatch.height_tiles * draw_resolution_scale_y(), 1);
       ++statistics_.dump_dispatches;
+      if (use_residency) resident_edram_.Mark(dump_base + dispatch.offset, dump_pitch,
+          dispatch.width_tiles, dispatch.height_tiles, &source, invocation.pipeline_key.swap_columns);
     }
   }
   command_processor_.UnbindComputeResources(2, 1, kDumpCbufferCount);
   if (!all_shaders_available) {
     dumped_tiles_ = {};
+    resident_edram_.Reset();
   }
   return all_shaders_available;
 }

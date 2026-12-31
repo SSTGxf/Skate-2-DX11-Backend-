@@ -2,7 +2,14 @@
 
 The game port itself has its own [release notes](docs/RELEASE_NOTES.md).
 
-## Momentum (experimental branch)
+## Momentum V2 — Overdrive (experimental)
+
+- Persistent 32-bit tile residency in the existing 10 MiB EDRAM buffer at 1x; dirty-region fallback resolve dumps with safe invalidation.
+- Reuse identical transfer/resolve constant maps and adapt read-ahead during upload-heavy frames.
+- Separate GTX 570, RDNA2 and auto Overdrive launchers; Momentum and Fidelity presets remain available.
+- Portable model tests and Windows image comparison coverage. No physical hardware performance claim. See [Overdrive](docs/D3D11_OVERDRIVE.md).
+
+## Momentum (experimental)
 
 - Opt-in GF110 and RDNA2 policies using the selected adapter's PCI IDs and
   runtime capability checks; original policy remains the default.

@@ -66,6 +66,17 @@ constexpr uint64_t ReadAheadThresholdBytes(HardwareProfile profile) {
   return profile == HardwareProfile::kRDNA2 ? 0 : (1u << 20);
 }
 
+// Larger bounded reads only during upload-heavy frames. Avoid extra allocation
+// on GF110; the guest mirror stays the destination. No staging buffers are added.
+constexpr uint32_t AdaptiveReadAheadBlockBytes(HardwareProfile profile, uint64_t frame_bytes) {
+  if (profile == HardwareProfile::kGF110) {
+    return frame_bytes >= (8u << 20) ? (256u << 10) :
+           frame_bytes >= (1u << 20) ? (128u << 10) : ReadAheadBlockBytes(profile);
+  }
+  if (profile == HardwareProfile::kRDNA2 && frame_bytes >= (8u << 20)) return 512u << 10;
+  return ReadAheadBlockBytes(profile);
+}
+
 // Never silently reinterpret an explicit budget. A zero DXGI budget is
 // treated as unavailable, as is a zero/small dedicated-memory size (iGPU).
 constexpr uint64_t EffectiveMemoryBudget(uint64_t explicit_budget, uint64_t dedicated,

@@ -46,6 +46,7 @@ class D3D11SharedMemory : public SharedMemory {
   // upload what's next to the requested pages. Most of the time of small uploads is for
   // protecting the pages, not for copying.
   void SetReadAheadEnabled(bool enabled) { is_read_ahead_enabled_ = enabled; }
+  void SetAdaptiveUploadEnabled(bool enabled) { adaptive_upload_ = enabled; }
 
   // For knowing how many resolves are overwritten by other ones without having been read, only
   // for the statistics. Call after requesting the range for the resolve itself.
@@ -70,10 +71,11 @@ class D3D11SharedMemory : public SharedMemory {
 
  private:
   // Pages after the range that can be uploaded with it.
-  uint32_t GetReadAheadPageCount(uint32_t page_end);
+  uint32_t GetReadAheadPageCount(uint32_t page_end, uint32_t limit_page);
 
   D3D11CommandProcessor& command_processor_;
   bool is_read_ahead_enabled_ = false;
+  bool adaptive_upload_ = false;
   struct ResolvedRange {
     uint32_t start;
     uint32_t end;

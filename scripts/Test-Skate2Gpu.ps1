@@ -94,6 +94,20 @@ foreach ($scale in $Scales) {
         Invoke-Test "compare-momentum-$profile-${scale}x" 'gpu_backend_test.exe' @(
             "--test_compare=out-d3d11-${scale}x,out-momentum-$profile-${scale}x")
     }
+    # Overdrive keeps Momentum available and tests both architecture policies
+    # independently. Force the fallback buffer for the targeted partial-write scenes.
+    foreach ($profile in 'gf110', 'rdna2') {
+        Invoke-Test "overdrive-$profile-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @(
+            "--d3d11_hardware_profile=$profile", '--d3d11_feature_level=profile',
+            '--d3d11_optimizations=overdrive', "--test_output=out-overdrive-$profile-${scale}x"))
+        Invoke-Test "compare-overdrive-$profile-${scale}x" 'gpu_backend_test.exe' @(
+            "--test_compare=out-d3d11-${scale}x,out-overdrive-$profile-${scale}x")
+    }
+    Invoke-Test "overdrive-resident-fallback-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @(
+        '--d3d11_hardware_profile=gf110', '--d3d11_optimizations=overdrive,-direct',
+        '--test_filter=edram_resident', "--test_output=out-resident-${scale}x"))
+    Invoke-Test "compare-resident-fallback-${scale}x" 'gpu_backend_test.exe' @(
+        '--test_filter=edram_resident', "--test_compare=out-d3d11-${scale}x,out-resident-${scale}x")
     # Tiled resources, which Direct3D 12 uses for scaling, don't work in WARP on Windows Server
     # 2022, and rasterizer ordered views are too slow there.
     if (-not $SkipD3D12 -and -not ($Warp -and $scale -gt 1)) {
@@ -114,8 +128,8 @@ foreach ($scale in $Scales) {
 }
 # Each optimization alone, and everything without it, where the EDRAM contents change the owner.
 Invoke-Test 'd3d11-edram' 'gpu_backend_test.exe' (@("--d3d11_adapter=$adapterIndex") + @('--test_backend=d3d11', '--test_filter=edram', '--test_output=out-edram'))
-foreach ($name in 'clear', 'overwrite', 'lazy', 'stencil', 'known', 'batching', 'extent', 'resolve', 'shaders', 'memory', 'direct', 'readahead', 'cbuffers', 'prewarm', 'repeat', 'transfercache', 'v0.2') {
-    $sets = if ($name -eq 'transfercache') { @('transfercache', 'all,transfercache') } else { @($name, "all,-$name") }
+foreach ($name in 'clear', 'overwrite', 'lazy', 'stencil', 'known', 'batching', 'extent', 'resolve', 'shaders', 'memory', 'direct', 'readahead', 'cbuffers', 'prewarm', 'repeat', 'transfercache', 'resident', 'v0.2') {
+    $sets = if ($name -eq 'transfercache') { @('transfercache', 'all,transfercache') } elseif ($name -eq 'resident') { @('resident', 'all,resident,-direct') } else { @($name, "all,-$name") }
     foreach ($set in $sets) {
         if ($set -eq 'all,-v0.2') { continue }
         $id = $set -replace ',-', '-without-'
@@ -127,7 +141,8 @@ foreach ($name in 'clear', 'overwrite', 'lazy', 'stencil', 'known', 'batching', 
 # The debug layer finds invalid usage that a driver may tolerate. It's an optional feature of Windows.
 foreach ($configuration in @($Scales | ForEach-Object { @{ Scale = $_; Optimizations = 'none'; Suffix = '' } }) + @(@{ Scale = $Scales[0]; Optimizations = 'all'; Suffix = '-optimized' },
     @{ Scale = $Scales[0]; Optimizations = 'profile'; Suffix = '-gf110'; Profile = 'gf110' },
-    @{ Scale = $Scales[0]; Optimizations = 'profile'; Suffix = '-rdna2'; Profile = 'rdna2' })) {
+    @{ Scale = $Scales[0]; Optimizations = 'profile'; Suffix = '-rdna2'; Profile = 'rdna2' },
+    @{ Scale = $Scales[0]; Optimizations = 'overdrive,-direct'; Suffix = '-overdrive'; Profile = 'gf110' })) {
     $scale = $configuration.Scale
     $name = "d3d11-debug-${scale}x$($configuration.Suffix)"
     $debugArgs = @("--d3d11_optimizations=$($configuration.Optimizations)", '--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", '--d3d11_debug=true', "--draw_resolution_scale_x=$scale", "--draw_resolution_scale_y=$scale")

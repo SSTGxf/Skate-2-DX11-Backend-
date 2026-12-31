@@ -11,6 +11,7 @@ param(
     [ValidateRange(-1, 32)][int]$Adapter = -1,
     # Or a part of its name, such as 'GTX 570'.
     [ValidatePattern('^[A-Za-z0-9 ()-]*$')][string]$AdapterName,
+    [ValidateSet('off','auto','gf110','rdna2')][string]$HardwareProfile = 'off',
     [ValidateSet(1, 2, 3)][int]$Scale = 1,
     [ValidateRange(10, 2000)][int]$Frames = 120,
     [ValidateRange(1, 9)][int]$Repeat = 3,
@@ -29,6 +30,14 @@ $ReportDirectory = (Resolve-Path -LiteralPath $ReportDirectory).Path
 $adapterIndex = if ($Warp) { -2 } else { $Adapter }
 $common = @('--test_backend=d3d11', "--d3d11_adapter=$adapterIndex", "--draw_resolution_scale_x=$Scale", "--draw_resolution_scale_y=$Scale")
 if ($AdapterName) { $common += "--d3d11_adapter_name=$AdapterName" }
+$common += "--d3d11_hardware_profile=$HardwareProfile"
+if ($HardwareProfile -ne 'off') {
+    $common += '--d3d11_feature_level=profile'
+    if (-not $PSBoundParameters.ContainsKey('Candidates')) {
+        $Candidates = @('none', 'all', 'profile', 'overdrive', 'overdrive,-resident',
+            'overdrive,-resolveconstants', 'overdrive,-adaptiveupload', 'overdrive,-direct')
+    }
+}
 
 function Invoke-Program([string]$Name, [string[]]$Arguments) {
     $process = [Diagnostics.Process]::new()
@@ -98,7 +107,7 @@ $ranked | Format-Table Optimizations, GpuMs, Speedup, TransferMs, Tiles, Stencil
 if ($rejected.Count) { Write-Host "Rejected: $(($rejected | ForEach-Object { $_.Optimizations }) -join '; ')" }
 $properties = if ($results[0].Runs.Count) { $results[0].Runs[0].properties } else { $null }
 [ordered]@{
-    SchemaVersion = 1; Properties = $properties; Software = [bool]$Warp; Scale = $Scale; Frames = $Frames; Repeat = $Repeat
+    SchemaVersion = 1; Properties = $properties; Software = [bool]$Warp; HardwareProfile = $HardwareProfile; Scale = $Scale; Frames = $Frames; Repeat = $Repeat
     Baseline = $baseline; Fastest = $(if ($ranked.Count) { $ranked[0].Optimizations } else { $null })
     Results = @($ranked + $rejected | Select-Object Optimizations, Correct, GpuMs, Speedup, TransferMs, Tiles, StencilPasses)
     Limits = 'A synthetic frame. The fastest set here has to be confirmed in the game. Software adapters say nothing about the speed of a GPU.'

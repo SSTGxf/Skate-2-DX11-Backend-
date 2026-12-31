@@ -106,7 +106,10 @@ namespace rex::graphics {
   X(kTransferConstantUploadsSkipped, "rt_constant_uploads_skipped")               \
   X(kTransferResourceBindsSkipped, "rt_resource_binds_skipped")                   \
   X(kTransferShaderBindsSkipped, "rt_shader_binds_skipped")                        \
-  X(kFenceExplicitFlushes, "fence_explicit_flushes")
+  X(kFenceExplicitFlushes, "fence_explicit_flushes") \
+  X(kResidentTilesRequested, "resident_edram_tiles_requested") \
+  X(kResidentTilesReused, "resident_edram_tiles_reused") \
+  X(kUploadReadAheadBytes, "upload_readahead_bytes")
 
 // The last known value.
 #define REX_GPU_TELEMETRY_GAUGES(X)                                 \

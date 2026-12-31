@@ -3,7 +3,7 @@ Skate 2 PC - Direct3D 11 test runtime
 This updates an existing Skate 2 PC v0.1.1 folder. It has no game files, and it doesn't
 replace skate2.exe, your saves or your settings.
 
-This is a Momentum TEST build based on v0.3.0 (Fidelity). See the package manifest for
+This is a Momentum V2 Overdrive TEST build based on v0.3.0 (Fidelity). See the package manifest for
 software test status. New hardware policies require physical GPU validation in the game.
 
 1. Run "GPU Self Test.cmd". It draws test images with Direct3D 11 and 12 on your GPU and
@@ -11,6 +11,9 @@ software test status. New hardware policies require physical GPU validation in t
    selftest\reports.
 2. Run "Install.cmd" and select your Skate 2 PC folder. The replaced files are backed up.
 3. In the game folder, use:
+     Launch Skate 2 - GTX 570 Overdrive.cmd  GF110 Overdrive, 1x (experimental)
+     Launch Skate 2 - RDNA2 Overdrive.cmd    RDNA2 Overdrive, 2x (experimental)
+     Launch Skate 2 - DX11 Overdrive Auto.cmd Detect known GPU profile, 1x
      Launch Skate 2 - GTX 570 Momentum.cmd   GF110 hardware policy, 1x
      Launch Skate 2 - RDNA2 Momentum.cmd     RDNA2 hardware policy, 2x
      Launch Skate 2 - DX11 Momentum Auto.cmd Detect known GPU profile, 1x
@@ -31,6 +34,7 @@ Direct3D 12 is never started when Direct3D 11 fails. The launcher shows an error
 
 "Compare Optimizations.cmd" measures them on your GPU without the game, in a few minutes.
 
+docs\D3D11_OVERDRIVE.md      Overdrive residency, tuning and A/B testing
 docs\D3D11_MOMENTUM.md       new hardware profiles and A/B testing
 docs\D3D11_OPTIMIZATIONS.md  what the optimizations do
 docs\FSR.md                FSR: what it does here, and what it doesn't

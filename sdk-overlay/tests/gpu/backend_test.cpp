@@ -1556,6 +1556,42 @@ uint32_t ReadPixel(Gpu& gpu, const Output& output, uint32_t pitch, uint32_t x, u
   return gpu.Read32(output.address + GetTiledOffset(x, y, pitch, 2));
 }
 
+// Warm the logical EDRAM buffer, then redraw only a small scissored region and
+// clear a different part. Run with -direct to exercise the tile dump path.
+Outputs SceneEdramResident(Gpu& gpu, MsaaSamples msaa) {
+  const EdramTarget color = {0, 320, 128, msaa, false, kColor8888};
+  gpu.ResetState();
+  gpu.SetShader(xenos::ShaderType::kVertex, PassthroughVertexShader());
+  gpu.SetShader(xenos::ShaderType::kPixel, InterpolatorPixelShader());
+  SetEdramTarget(gpu, color);
+  ClearEdramTarget(gpu, color, 0xFF000000);
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               SolidRectangle(-1.0f, 1.0f, 1.0f, -1.0f, 0.5f, kGreen));
+  Outputs outputs = {ResolveEdramTarget(gpu, color, 320, 128),
+                     ResolveEdramTarget(gpu, color, 320, 128)};
+  gpu.SetScissor(80, 32, 120, 48);
+  DrawVertices(gpu, PrimitiveType::kRectangleList,
+               SolidRectangle(-1.0f, 1.0f, 1.0f, -1.0f, 0.5f, kRed));
+  gpu.SetScissor(0, 0, 320, 128);
+  outputs.push_back(ResolveEdramTarget(gpu, color, 320, 128));
+  ClearEdramTarget(gpu, color, 0xFF000000, 40, 16);
+  outputs.push_back(ResolveEdramTarget(gpu, color, 320, 128));
+  gpu.Submit();
+  CHECK_SCENE(ReadPixel(gpu, outputs[0], 320, 100, 40) == kGreen8, "%08X",
+              ReadPixel(gpu, outputs[0], 320, 100, 40));
+  CHECK_SCENE(ReadPixel(gpu, outputs[1], 320, 100, 40) == kGreen8, "%08X",
+              ReadPixel(gpu, outputs[1], 320, 100, 40));
+  CHECK_SCENE(ReadPixel(gpu, outputs[2], 320, 100, 40) == kRed8, "%08X",
+              ReadPixel(gpu, outputs[2], 320, 100, 40));
+  CHECK_SCENE(ReadPixel(gpu, outputs[3], 320, 100, 40) == kRed8, "%08X",
+              ReadPixel(gpu, outputs[3], 320, 100, 40));
+  CHECK_SCENE(ReadPixel(gpu, outputs[3], 320, 200, 64) == kGreen8, "%08X",
+              ReadPixel(gpu, outputs[3], 320, 200, 64));
+  CHECK_SCENE(ReadPixel(gpu, outputs[3], 320, 8, 8) == 0xFF000000, "%08X",
+              ReadPixel(gpu, outputs[3], 320, 8, 8));
+  return outputs;
+}
+
 // With wrapping, one of the targets continues in the beginning of the EDRAM.
 Outputs SceneEdramRandom(Gpu& gpu, uint32_t seed, bool is_wrapping = false) {
   const EdramTarget kTargets[] = {
@@ -2242,6 +2278,8 @@ const Scene kScenes[] = {
     {"many_draws", SceneManyDraws, 1, 0.0},
     {"repeated_resolve", SceneRepeatedResolve, 1, 0.0},
     {"edram_frame", SceneEdramFrame, 0, 0.0},
+    {"edram_resident_1x", [](Gpu& g) { return SceneEdramResident(g, MsaaSamples::k1X); }, 0, 0.0},
+    {"edram_resident_4x", [](Gpu& g) { return SceneEdramResident(g, MsaaSamples::k4X); }, 0, 0.0},
     {"edram_aspects_1x", [](Gpu& g) { return SceneEdramAspects(g, MsaaSamples::k1X); }, 0, 0.0},
     {"edram_aspects_4x", [](Gpu& g) { return SceneEdramAspects(g, MsaaSamples::k4X); }, 0, 0.0},
     {"edram_depth_precision", SceneEdramDepthPrecision, 1, 0.0},

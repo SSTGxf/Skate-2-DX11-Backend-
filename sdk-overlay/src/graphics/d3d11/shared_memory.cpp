@@ -164,19 +164,22 @@ void D3D11SharedMemory::OnResolved(uint32_t start, uint32_t length) {
   resolved_ranges_.push_back({start, end, false});
 }
 
-uint32_t D3D11SharedMemory::GetReadAheadPageCount(uint32_t page_end) {
+uint32_t D3D11SharedMemory::GetReadAheadPageCount(uint32_t page_end, uint32_t limit_page) {
   const auto profile = command_processor_.GetD3D11Provider().GetHardwareProfile();
   const uint64_t minimum_frame_bytes = ui::d3d11::ReadAheadThresholdBytes(profile);
-  const uint32_t block_bytes = ui::d3d11::ReadAheadBlockBytes(profile);
-  if (!is_read_ahead_enabled_ ||
-      command_processor_.telemetry().GetFrame(GpuTelemetry::kUploadBytes) < minimum_frame_bytes) {
+  const uint64_t frame_bytes = command_processor_.telemetry().GetFrame(GpuTelemetry::kUploadBytes);
+  const uint32_t block_bytes = adaptive_upload_
+      ? ui::d3d11::AdaptiveReadAheadBlockBytes(profile, frame_bytes)
+      : ui::d3d11::ReadAheadBlockBytes(profile);
+  if (!is_read_ahead_enabled_ || frame_bytes < minimum_frame_bytes) {
     return 0;
   }
   const uint32_t block_pages = block_bytes >> page_size_log2();
   const uint32_t total_pages = kBufferSize >> page_size_log2();
-  if (!block_pages || page_end >= total_pages) return 0;
+  limit_page = std::min(limit_page, total_pages);
+  if (!block_pages || page_end >= limit_page) return 0;
   const uint32_t remaining = std::min((block_pages - page_end % block_pages) % block_pages,
-                                      total_pages - page_end);
+                                      limit_page - page_end);
   uint32_t count = remaining ? GetInvalidPageCount(page_end, remaining) : 0;
 #if REX_PLATFORM_WIN32
   // Nobody has said that the game has allocated these pages.
@@ -191,7 +194,7 @@ uint32_t D3D11SharedMemory::GetReadAheadPageCount(uint32_t page_end) {
     }
     const uint64_t region_bytes = information.RegionSize -
                                   size_t(address - static_cast<const uint8_t*>(information.BaseAddress));
-    readable_count += uint32_t(std::min(region_bytes >> page_size_log2(), uint64_t(count)));
+    readable_count += uint32_t(std::min(region_bytes >> page_size_log2(), uint64_t(count - readable_count)));
     if (region_bytes < (uint64_t(1) << page_size_log2())) {
       break;
     }
@@ -211,10 +214,18 @@ bool D3D11SharedMemory::UploadRanges(
                                             GpuTelemetry::kUploadNanoseconds);
   command_processor_.telemetry().Add(GpuTelemetry::kUploads, upload_page_ranges.size());
   uint32_t page_size_log2_value = page_size_log2();
-  for (auto upload_range : upload_page_ranges) {
+  for (size_t i = 0; i < upload_page_ranges.size(); ++i) {
+    const auto& upload_range = upload_page_ranges[i];
     uint32_t start = upload_range.first << page_size_log2_value;
-    // The next requested range may be in it, then it's uploaded twice, which is harmless.
-    const uint32_t read_ahead = GetReadAheadPageCount(upload_range.first + upload_range.second);
+    // Do not speculatively upload the next explicitly requested range twice.
+    // Preserve original read-ahead policy on the historical presets.
+    const uint32_t page_end = upload_range.first + upload_range.second;
+    uint32_t limit_page = kBufferSize >> page_size_log2_value;
+    if (adaptive_upload_ && i + 1 < upload_page_ranges.size() &&
+        upload_page_ranges[i + 1].first >= upload_range.first) {
+      limit_page = upload_page_ranges[i + 1].first;
+    }
+    const uint32_t read_ahead = GetReadAheadPageCount(page_end, limit_page);
     uint32_t length = (upload_range.second + read_ahead) << page_size_log2_value;
     MakeRangeValid(start, length, false);
     // UpdateSubresource copies the data before returning, and orders the copy
@@ -227,6 +238,8 @@ bool D3D11SharedMemory::UploadRanges(
     box.front = 0;
     box.back = 1;
     command_processor_.telemetry().Add(GpuTelemetry::kUploadBytes, length);
+    command_processor_.telemetry().Add(GpuTelemetry::kUploadReadAheadBytes,
+                                      uint64_t(read_ahead) << page_size_log2_value);
     context->UpdateSubresource(buffer_.Get(), 0, &box, memory().TranslatePhysical(start), 0, 0);
   }
   return true;

@@ -22,6 +22,7 @@
 #include <rex/assert.h>
 #include <rex/cvar.h>
 #include <rex/graphics/d3d11/edram_tracker.h>
+#include <rex/graphics/d3d11/edram_residency.h>
 #include <rex/graphics/d3d11/optimizations.h>
 #include <rex/graphics/flags.h>
 #include <rex/graphics/pipeline/render_target/cache.h>
@@ -69,6 +70,8 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
     uint64_t resolve_clears = 0;
     uint64_t dump_dispatches = 0;
     uint64_t dumps_skipped = 0;
+    uint64_t resident_tiles_requested = 0;
+    uint64_t resident_tiles_reused = 0;
     // Done without the EDRAM buffer.
     uint64_t resolves_direct = 0;
     // Not done, as the memory already has the same.
@@ -493,6 +496,8 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
   struct DumpInvocation {
     ResolveCopyDumpRectangle rectangle;
     DumpPipelineKey pipeline_key;
+    ResolveCopyDumpRectangle::Dispatch dispatches[ResolveCopyDumpRectangle::kMaxDispatches]{};
+    uint32_t dispatch_count = 0;
     DumpInvocation(const ResolveCopyDumpRectangle& rectangle, const DumpPipelineKey& pipeline_key)
         : rectangle(rectangle), pipeline_key(pipeline_key) {}
     bool operator<(const DumpInvocation& other_invocation) const {
@@ -606,6 +611,7 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
   void AppendRectangle(const Transfer::Rectangle& rectangle);
   uint32_t UploadRectangles(uint32_t& first_vertex_out);
   bool UploadConstants(ID3D11Buffer* buffer, const void* data, size_t size);
+  void InvalidateResidentPixels(RenderTargetKey key, const EdramTracker::Rectangle& rectangle);
 
   D3D11CommandProcessor& command_processor_;
 
@@ -629,6 +635,14 @@ class D3D11RenderTargetCache final : public RenderTargetCache, private EdramTrac
     bool swap_columns = false;
   };
   std::array<DumpedTile, xenos::kEdramTileCount> dumped_tiles_{};
+  EdramResidency resident_edram_;
+  // Four private dynamic buffers. Track the defined prefix since every
+  // successful WRITE_DISCARD invalidates the rest of the buffer.
+  struct CachedConstants {
+    std::array<uint8_t, 64> bytes{};
+    size_t size = 0;
+  };
+  std::array<CachedConstants, 4> cached_constants_{};
 
   bool contiguous_depth_ = true;
   bool use_stencil_reference_output_ = false;

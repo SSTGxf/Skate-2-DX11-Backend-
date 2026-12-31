@@ -108,6 +108,10 @@ Newly authored port code and documentation are [MIT licensed](LICENSE). Dependen
 
 This is an independent fan project, unaffiliated with EA or its licensors. Skate 2 and its original game content belong to their respective rights holders. The project license does not cover the original game, its assets, or generated game-derived code.
 
-## Momentum hardware optimization branch
+## Momentum V2 — Overdrive
+
+[Overdrive](docs/D3D11_OVERDRIVE.md) adds opt-in virtual EDRAM tile residency, constant-map reuse and adaptive upload tuning for GF110 and RDNA2. Use the named Overdrive launchers to test the next runtime against Momentum; physical performance is not yet established.
+
+## Momentum hardware optimization
 
 See [GF110 and RDNA2 hardware policies](docs/D3D11_MOMENTUM.md) for the experimental launchers, switch-by-switch comparison and validation requirements. Existing defaults remain available.

@@ -84,6 +84,13 @@ try {
             }
     }
 
+    if ($Backend -eq 'd3d11' -and $Optimizations -match '(^|,)\s*-?(overdrive|resident|resolveconstants|adaptiveupload)\s*(,|$)') {
+        $library = Join-Path (Split-Path -Parent $executable) 'rexgpu-xenos.dll'
+        if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($library)).Contains('resident_edram_tiles_requested')) {
+            throw 'The installed runtime has no Overdrive support. Install both DLLs from the Overdrive package first.'
+        }
+    }
+
     if ($Backend -eq 'd3d11') {
         # The test package extracted to the game folder does nothing until it's installed.
         $newRuntime = Join-Path $launchRoot 'runtime\rexgpu-xenos.dll'

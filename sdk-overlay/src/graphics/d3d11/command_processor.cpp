@@ -572,6 +572,7 @@ bool D3D11CommandProcessor::SetupContext() {
   primitive_processor_ = std::make_unique<D3D11PrimitiveProcessor>(*register_file_, *memory_,
                                                                    *shared_memory_, *this);
   shared_memory_->SetReadAheadEnabled(render_target_cache_->optimizations().readahead);
+  shared_memory_->SetAdaptiveUploadEnabled(render_target_cache_->optimizations().adaptiveupload);
 
   if (!primitive_processor_->Initialize()) {
     REXGPU_ERROR("Failed to initialize the geometric primitive processor");
@@ -1458,6 +1459,8 @@ void D3D11CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
   add_statistic(GpuTelemetry::kResolvesDirect, &D3D11RenderTargetCache::Statistics::resolves_direct);
   add_statistic(GpuTelemetry::kResolvesRepeated, &D3D11RenderTargetCache::Statistics::resolves_repeated);
   add_statistic(GpuTelemetry::kResolveDumpsSkipped, &D3D11RenderTargetCache::Statistics::dumps_skipped);
+  add_statistic(GpuTelemetry::kResidentTilesRequested, &D3D11RenderTargetCache::Statistics::resident_tiles_requested);
+  add_statistic(GpuTelemetry::kResidentTilesReused, &D3D11RenderTargetCache::Statistics::resident_tiles_reused);
   telemetry_render_target_statistics_ = render_target_statistics;
   if (const EdramTracker* tracker = render_target_cache_->tracker()) {
     const EdramTracker::Statistics& tracker_statistics = tracker->statistics();

@@ -1,7 +1,7 @@
-# Momentum — GF110 and RDNA2 test branch
+# Momentum — GF110 and RDNA2 hardware policies
 
 This is an experimental runtime, based on v0.3.0 Fidelity. It is not a claim
-that either GPU is faster yet. Main remains unchanged. Prefer the paired DLLs
+that either GPU is faster yet. Momentum is on main; the newer [Overdrive](D3D11_OVERDRIVE.md) preset is opt-in. Prefer the paired DLLs
 from a passing Windows CI package; do not mix runtime versions.
 
 ## Hardware policies

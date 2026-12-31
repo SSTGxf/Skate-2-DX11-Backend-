@@ -29,11 +29,13 @@ Assert ([IO.File]::ReadAllText((Join-Path $game 'userdata\save')) -eq 'original 
 $result = Invoke-Script $launcher '-Backend d3d11 -CheckOnly'
 Assert ($result.ExitCode -ne 0 -and $result.Output -match 'Game data is missing') "Unexpected: $($result.Output)"
 # Momentum must accept the paired runtime and install all new wrappers.
-foreach ($name in 'GTX 570 Momentum', 'RDNA2 Momentum', 'DX11 Momentum Auto') {
+foreach ($name in 'GTX 570 Momentum', 'RDNA2 Momentum', 'DX11 Momentum Auto', 'GTX 570 Overdrive', 'RDNA2 Overdrive', 'DX11 Overdrive Auto') {
     Assert (Test-Path -LiteralPath (Join-Path $game "Launch Skate 2 - $name.cmd")) "Missing profile launcher: $name."
 }
 $result = Invoke-Script $launcher '-Backend d3d11 -HardwareProfile gf110 -CheckOnly'
 Assert ($result.ExitCode -ne 0 -and $result.Output -match 'Game data is missing') "Unexpected profile result: $($result.Output)"
+$result = Invoke-Script $launcher '-Backend d3d11 -HardwareProfile gf110 -Optimizations overdrive -CheckOnly'
+Assert ($result.ExitCode -ne 0 -and $result.Output -match 'Game data is missing') "Unexpected Overdrive result: $($result.Output)"
 [IO.File]::WriteAllText((Join-Path $game 'rexruntime.dll'), 'd3d11_feature_level')
 $result = Invoke-Script $launcher '-Backend d3d11 -HardwareProfile gf110 -CheckOnly'
 Assert ($result.ExitCode -ne 0 -and $result.Output -match 'no hardware profiles') "Old profile runtime was not refused: $($result.Output)"
