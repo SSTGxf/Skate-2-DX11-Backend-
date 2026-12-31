@@ -20,6 +20,10 @@ class EdramResidency {
 
   void Reset() { valid_groups_ = 0; valid_.fill(0); }
   bool Empty() const { return !valid_groups_; }
+  void ForgetSource(const void* source) {
+    for (uint32_t tile = 0; tile < kTileCount && !Empty(); ++tile)
+      if (entries_[tile].source == source) Invalidate(tile, 1);
+  }
 
   // Invalidate any cached tile in a contiguous, possibly wrapping range.
   void Invalidate(uint32_t start, uint32_t count) {

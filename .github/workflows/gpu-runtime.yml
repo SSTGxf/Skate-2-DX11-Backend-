@@ -25,6 +25,10 @@ jobs:
         run: |
           g++ -std=c++20 -O2 -Wall -Wextra -Werror -pedantic -I sdk-overlay/include sdk-overlay/tests/gpu/hardware_profile_test.cpp -o /tmp/hardware-profile-test
           /tmp/hardware-profile-test
+      - name: Test output pacing
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -pedantic -I sdk-overlay/include scripts/tests/output_frame_pacer_test.cpp -o /tmp/output-frame-pacer-test
+          /tmp/output-frame-pacer-test
       - name: Test frame analysis
         run: python3 scripts/tests/Test-FrameAnalysis.py
   windows:
@@ -53,6 +57,12 @@ jobs:
           $target = Join-Path (Get-Location) 'tools\llvm-20.1.8'
           Start-Process -FilePath $installer -ArgumentList '/S', "/D=$target" -Wait
           if (-not (Test-Path (Join-Path $target 'bin\clang.exe'))) { throw 'LLVM was not installed.' }
+      - name: Test native output pacing
+        run: |
+          & '.\tools\llvm-20.1.8\bin\clang++.exe' -std=c++20 -O2 -Wall -Wextra -Werror -I sdk-overlay/include scripts/tests/output_frame_pacer_test.cpp -o "${env:RUNNER_TEMP}\output_frame_pacer_test.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Pacing test compile failed.' }
+          & "${env:RUNNER_TEMP}\output_frame_pacer_test.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Pacing test failed.' }
       - name: Build
         run: .\scripts\Build-Skate2GpuRuntime.ps1 -Jobs 4
       - name: Test on WARP

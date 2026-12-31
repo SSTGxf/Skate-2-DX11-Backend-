@@ -11,7 +11,7 @@ param(
     [ValidateRange(-1, 32)][int]$Adapter = -1,
     # Or a part of its name, such as 'GTX 570'.
     [ValidatePattern('^[A-Za-z0-9 ()-]*$')][string]$AdapterName,
-    [ValidateSet('off','auto','gf110','rdna2')][string]$HardwareProfile = 'off',
+    [ValidateSet('off','auto','residency-auto','gf110','rdna1','rdna2')][string]$HardwareProfile = 'off',
     [ValidateSet(1, 2, 3)][int]$Scale = 1,
     [ValidateRange(10, 2000)][int]$Frames = 120,
     [ValidateRange(1, 9)][int]$Repeat = 3,
@@ -35,7 +35,8 @@ if ($HardwareProfile -ne 'off') {
     $common += '--d3d11_feature_level=profile'
     if (-not $PSBoundParameters.ContainsKey('Candidates')) {
         $Candidates = @('none', 'all', 'profile', 'overdrive', 'overdrive,-resident',
-            'overdrive,-resolveconstants', 'overdrive,-adaptiveupload', 'overdrive,-direct')
+            'overdrive,-resolveconstants', 'overdrive,-adaptiveupload', 'overdrive,-direct', 'residency',
+            'residency,-stagedupload', 'residency,-residencybudget', 'residency,-selectiveresident')
     }
 }
 
@@ -64,7 +65,7 @@ if (-not (Invoke-Program 'images-baseline' ($common + @('--test_filter=edram', "
 }
 $results = [Collections.Generic.List[object]]::new()
 foreach ($candidate in $Candidates) {
-    $results.Add([pscustomobject]@{ Optimizations = $candidate; Correct = $true; GpuMs = $null; TransferMs = $null; Tiles = $null; StencilPasses = $null; Speedup = $null; Runs = [Collections.Generic.List[object]]::new() })
+    $results.Add([pscustomobject]@{ Optimizations = $candidate; Correct = $true; GpuMs = $null; GuestP99Ms = $null; PeakTextureBytes = $null; PeakAdapterBytes = $null; TransferMs = $null; Tiles = $null; StencilPasses = $null; Speedup = $null; Runs = [Collections.Generic.List[object]]::new() })
 }
 for ($i = 0; $i -lt $results.Count; ++$i) {
     $result = $results[$i]
@@ -93,6 +94,13 @@ foreach ($run in 1..$Repeat) {
 }
 foreach ($result in $results) {
     if (-not $result.Correct -or -not $result.Runs.Count) { continue }
+    if (@($result.Runs | Where-Object { $_.totals.failed_draws -gt 0 -or $_.total_frames -lt 1 }).Count) {
+        $result.Correct = $false
+        continue
+    }
+    $result.GuestP99Ms = Get-Median @($result.Runs | ForEach-Object { [double]$_.guest_frame_time.p99_ms })
+    $result.PeakTextureBytes = ($result.Runs | ForEach-Object { $_.maximum.texture_bytes } | Measure-Object -Maximum).Maximum
+    $result.PeakAdapterBytes = ($result.Runs | ForEach-Object { $_.maximum.adapter_memory_used_bytes } | Measure-Object -Maximum).Maximum
     $result.GpuMs = [Math]::Round((Get-Median @($result.Runs | ForEach-Object { [double]$_.gpu_time.p50_ms })), 3)
     if ($result.Runs[0].gpu_time_parts) { $result.TransferMs = [Math]::Round((Get-Median @($result.Runs | ForEach-Object { [double]$_.gpu_time_parts.transfer_average_ms })), 3) }
     $last = $result.Runs[$result.Runs.Count - 1]
@@ -107,9 +115,9 @@ $ranked | Format-Table Optimizations, GpuMs, Speedup, TransferMs, Tiles, Stencil
 if ($rejected.Count) { Write-Host "Rejected: $(($rejected | ForEach-Object { $_.Optimizations }) -join '; ')" }
 $properties = if ($results[0].Runs.Count) { $results[0].Runs[0].properties } else { $null }
 [ordered]@{
-    SchemaVersion = 1; Properties = $properties; Software = [bool]$Warp; HardwareProfile = $HardwareProfile; Scale = $Scale; Frames = $Frames; Repeat = $Repeat
+    SchemaVersion = 2; Properties = $properties; Software = [bool]$Warp; HardwareProfile = $HardwareProfile; Scale = $Scale; Frames = $Frames; Repeat = $Repeat
     Baseline = $baseline; Fastest = $(if ($ranked.Count) { $ranked[0].Optimizations } else { $null })
-    Results = @($ranked + $rejected | Select-Object Optimizations, Correct, GpuMs, Speedup, TransferMs, Tiles, StencilPasses)
+    Results = @($ranked + $rejected | Select-Object Optimizations, Correct, GpuMs, Speedup, TransferMs, Tiles, StencilPasses, GuestP99Ms, PeakTextureBytes, PeakAdapterBytes)
     Limits = 'A synthetic frame. The fastest set here has to be confirmed in the game. Software adapters say nothing about the speed of a GPU.'
 } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $ReportDirectory 'optimizations.json') -Encoding UTF8
 Remove-Item -Path (Join-Path $ReportDirectory 'images-baseline') -Recurse -Force -ErrorAction SilentlyContinue

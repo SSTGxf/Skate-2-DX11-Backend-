@@ -19,6 +19,30 @@ static int checks = 0;
   std::cerr << __LINE__ << ": " #condition "\n"; return EXIT_FAILURE; } } while (false)
 
 int main() {
+  CHECK(SelectHardwareProfile("residency-auto", 0x1002, 0x731f, false) == P::kRDNA1);
+  CHECK(SelectHardwareProfile("residency-auto", 0x1002, 0x731f, true) == P::kOff);
+  CHECK(UseModernFeatures("profile", P::kRDNA1));
+  for (auto profile : {P::kGF110, P::kRDNA1, P::kRDNA2}) {
+    auto opt = Optimizations::Parse("residency", nullptr, profile);
+    CHECK(opt.residencybudget && opt.stagedupload && opt.lifetimeaudit && opt.selectiveresident);
+    CHECK(Optimizations::Parse(opt.ToString()).ToString() == opt.ToString());
+    CHECK(!Optimizations::Parse("overdrive", nullptr, profile).stagedupload);
+    CHECK(Optimizations::Parse("residency,-residency", nullptr, profile).ToString() == "none");
+  }
+  CHECK(ResidencyPressure(false, 90, 100));
+  CHECK(!ResidencyPressure(false, 89, 100));
+  CHECK(ResidencyPressure(true, 85, 100));
+  CHECK(!ResidencyPressure(true, 79, 100));
+  CHECK(ResidencyTextureBudget(1000, 600, 800, 850, false) == 250);
+  CHECK(ResidencyTextureBudget(1000, 900, 950, 1000, true) == 0);
+  CHECK(ResidencyTextureBudget(0, 1000, 0, UINT64_MAX, true) == 0);
+  EdramResidency selective;
+  int aa = 0, bb = 0;
+  selective.Mark(0, 4, 2, 1, &aa, false);
+  selective.Mark(2, 4, 2, 1, &bb, false);
+  selective.ForgetSource(&aa);
+  CHECK(!selective.Matches(0, &aa, false));
+  CHECK(selective.Matches(2, &bb, false));
   CHECK(DetectHardwareProfile(0x10de, 0x1081, false) == P::kGF110);
   CHECK(DetectHardwareProfile(0x10de, 0x1080, false) == P::kGF110);
   CHECK(DetectHardwareProfile(0x10de, 0x1c02, false) == P::kOff);

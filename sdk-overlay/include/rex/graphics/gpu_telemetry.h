@@ -109,7 +109,11 @@ namespace rex::graphics {
   X(kFenceExplicitFlushes, "fence_explicit_flushes") \
   X(kResidentTilesRequested, "resident_edram_tiles_requested") \
   X(kResidentTilesReused, "resident_edram_tiles_reused") \
-  X(kUploadReadAheadBytes, "upload_readahead_bytes")
+  X(kUploadReadAheadBytes, "upload_readahead_bytes") \
+  X(kStagedUploadBytes, "staged_upload_bytes") \
+  X(kStagingFallbacks, "staging_busy_fallbacks") \
+  X(kTextureEvictions, "texture_evictions") \
+  X(kTextureEvictedBytes, "texture_evicted_bytes")
 
 // The last known value.
 #define REX_GPU_TELEMETRY_GAUGES(X)                                 \
@@ -135,7 +139,11 @@ namespace rex::graphics {
   X(kFsrFrames, "fsr_measured_frames")                              \
   X(kFsrEasuMicroseconds, "fsr_easu_us")                            \
   X(kFsrRcasMicroseconds, "fsr_rcas_us")                            \
-  X(kFsrBytes, "fsr_bytes")
+  X(kFsrBytes, "fsr_bytes") \
+  X(kStagingBytes, "resident_staging_bytes") \
+  X(kReadbackAllocationBytes, "readback_allocation_bytes") \
+  X(kTextureBudgetBytes, "texture_budget_bytes") \
+  X(kResidencyPressure, "residency_pressure")
 
 // Frame times are measured between guest swaps on the GPU commands thread, so
 // this is the rate of new guest frames, not of presents.
@@ -301,6 +309,9 @@ class GpuTelemetry {
   std::chrono::steady_clock::time_point last_frame_time_;
   std::chrono::steady_clock::time_point last_json_time_;
   bool has_last_frame_ = false;
+  double presentation_sample_seconds_ = 0;
+  std::array<uint64_t, kGaugeCount> presentation_first_{};
+  uint64_t presentation_intervals_ = 0;
   uint64_t frame_ = 0;
 
   std::array<uint64_t, kCounterCount> frame_counters_{};

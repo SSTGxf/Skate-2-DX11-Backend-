@@ -275,6 +275,9 @@ class D3D11CommandProcessor : public CommandProcessor {
   bool frame_open_ = false;
   uint64_t frame_current_ = 1;
   uint64_t frame_completed_ = 0;
+  bool residency_pressure_ = false;
+  bool residency_adapter_queried_ = false;
+  Microsoft::WRL::ComPtr<IDXGIAdapter3> residency_adapter_;
   // Event queries ending each in-flight frame, indexed by frame % kQueueFrames.
   Microsoft::WRL::ComPtr<ID3D11Query> frame_end_queries_[kQueueFrames];
   uint64_t frame_end_query_frames_[kQueueFrames] = {};

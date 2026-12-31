@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)][ValidateSet(1, 2, 3, 4)][int]$RenderScale,
     [ValidateSet('original', '60', '120', '144', '165', '200', '240', 'unlimited')][string]$FrameRate = 'unlimited',
     [ValidateSet('11_0', 'max', 'profile')][string]$FeatureLevel,
-    [ValidateSet('off', 'auto', 'gf110', 'rdna2')][string]$HardwareProfile,
+    [ValidateSet('off', 'auto', 'residency-auto', 'gf110', 'rdna1', 'rdna2')][string]$HardwareProfile,
     [ValidatePattern('^[a-z0-9.,-]*$')][string]$Optimizations,
     [ValidatePattern('^[A-Za-z0-9 ()-]*$')][string]$AdapterName,
     [ValidateRange(0, 65536)][int]$MemoryBudgetMB = 0,

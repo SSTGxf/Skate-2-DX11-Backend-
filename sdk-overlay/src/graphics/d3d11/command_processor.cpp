@@ -572,6 +572,7 @@ bool D3D11CommandProcessor::SetupContext() {
   primitive_processor_ = std::make_unique<D3D11PrimitiveProcessor>(*register_file_, *memory_,
                                                                    *shared_memory_, *this);
   shared_memory_->SetReadAheadEnabled(render_target_cache_->optimizations().readahead);
+  shared_memory_->SetStagedUploadEnabled(render_target_cache_->optimizations().stagedupload);
   shared_memory_->SetAdaptiveUploadEnabled(render_target_cache_->optimizations().adaptiveupload);
 
   if (!primitive_processor_->Initialize()) {
@@ -792,6 +793,9 @@ void D3D11CommandProcessor::ShutdownContext() {
   scheduled_readbacks_.clear();
   scheduled_readback_buffer_.Reset();
   scheduled_readback_buffer_size_ = 0;
+  residency_adapter_.Reset();
+  residency_adapter_queried_ = false;
+  residency_pressure_ = false;
   memexport_readback_buffers_.clear();
   resolve_readback_buffers_.clear();
   resolve_downscale_uav_.Reset();
@@ -2489,6 +2493,7 @@ void D3D11CommandProcessor::UpdateMemoryStatistics() {
                           render_target_cache_->GetEdramBufferBytes() +
                           memexport_pixel_buffer_size_ + memexport_index_buffer_size_ +
                           resolve_downscale_buffer_size_;
+  const uint64_t staging_bytes = shared_memory_->GetStagingBytes();
   const uint64_t explicit_budget =
       uint64_t(std::max(REXCVAR_GET(d3d11_memory_budget_mb), int32_t(0))) << 20;
   const auto& optimizations = render_target_cache_->optimizations();
@@ -2498,9 +2503,18 @@ void D3D11CommandProcessor::UpdateMemoryStatistics() {
   // No query is required on old drivers or the legacy non-recording path.
   DXGI_QUERY_VIDEO_MEMORY_INFO video_memory_info = {};
   Microsoft::WRL::ComPtr<IDXGIAdapter3> adapter3;
-  bool have_video_memory_info =
-      ((optimizations.budgetaware && !provider.IsAdapterSoftware()) || telemetry_.IsRecording()) &&
-      SUCCEEDED(provider.GetAdapter()->QueryInterface(IID_PPV_ARGS(&adapter3))) &&
+  const bool need_budget = (optimizations.budgetaware && !provider.IsAdapterSoftware()) ||
+                           telemetry_.IsRecording();
+  if (need_budget && optimizations.residencybudget) {
+    if (!residency_adapter_queried_) {
+      residency_adapter_queried_ = true;
+      provider.GetAdapter()->QueryInterface(IID_PPV_ARGS(&residency_adapter_));
+    }
+    adapter3 = residency_adapter_;
+  } else if (need_budget) {
+    provider.GetAdapter()->QueryInterface(IID_PPV_ARGS(&adapter3));
+  }
+  const bool have_video_memory_info = adapter3 &&
       SUCCEEDED(adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL,
                                                &video_memory_info));
   const uint64_t budget = ui::d3d11::EffectiveMemoryBudget(
@@ -2508,10 +2522,20 @@ void D3D11CommandProcessor::UpdateMemoryStatistics() {
       optimizations.budgetaware && !provider.IsAdapterSoftware());
   const uint64_t estimated_usage = render_target_bytes + scaled_resolve_bytes + buffer_bytes +
                                    texture_cache_->GetTextureMemoryBytes();
+  const uint64_t actual = have_video_memory_info && !provider.IsAdapterSoftware()
+                              ? video_memory_info.CurrentUsage : 0;
+  const bool budget_known = explicit_budget || dedicated >= (uint64_t(1) << 30);
+  if (optimizations.residencybudget && budget_known) {
+    residency_pressure_ = ui::d3d11::ResidencyPressure(
+        residency_pressure_, std::max(estimated_usage + staging_bytes, actual), budget);
+  } else {
+    residency_pressure_ = false;
+  }
+  shared_memory_->SetMemoryPressure(residency_pressure_);
   // Trim only under actual budget pressure (or a deliberately low test budget).
   render_target_cache_->SetMemoryPressure(
       optimizations.trimtargets &&
-      (ui::d3d11::IsMemoryPressure(estimated_usage, budget) ||
+      (residency_pressure_ || ui::d3d11::IsMemoryPressure(estimated_usage, budget) ||
        (!explicit_budget && have_video_memory_info && !provider.IsAdapterSoftware() &&
         ui::d3d11::IsMemoryPressure(video_memory_info.CurrentUsage, video_memory_info.Budget))));
   // What can't be evicted, and some memory for what's allocated by the driver and
@@ -2520,7 +2544,13 @@ void D3D11CommandProcessor::UpdateMemoryStatistics() {
                       std::min(budget / 10, uint64_t(256) << 20);
   // Integrated GPUs report nearly no dedicated memory.
   constexpr uint64_t kMinTextureBudget = uint64_t(64) << 20;
-  if (explicit_budget || dedicated >= (uint64_t(1) << 30)) {
+  if (optimizations.residencybudget && budget_known) {
+    const uint64_t texture_budget = ui::d3d11::ResidencyTextureBudget(
+        budget, render_target_bytes + scaled_resolve_bytes + buffer_bytes + staging_bytes,
+        estimated_usage + staging_bytes, actual, residency_pressure_);
+    texture_cache_->SetMemoryBudget(texture_budget);
+    telemetry_.Set(GpuTelemetry::kTextureBudgetBytes, texture_budget);
+  } else if (explicit_budget || dedicated >= (uint64_t(1) << 30)) {
     texture_cache_->SetMemoryBudget(
         std::max(budget > reserved ? budget - reserved : uint64_t(0), kMinTextureBudget));
   } else {
@@ -2533,6 +2563,15 @@ void D3D11CommandProcessor::UpdateMemoryStatistics() {
     telemetry_.Set(GpuTelemetry::kRenderTargetBytes, render_target_bytes);
     telemetry_.Set(GpuTelemetry::kScaledResolveBytes, scaled_resolve_bytes);
     telemetry_.Set(GpuTelemetry::kBufferBytes, buffer_bytes);
+    telemetry_.Set(GpuTelemetry::kStagingBytes, staging_bytes);
+    telemetry_.Set(GpuTelemetry::kResidencyPressure, residency_pressure_);
+    if (optimizations.lifetimeaudit) {
+      uint64_t readback_bytes = scheduled_readback_buffer_size_;
+      for (const auto* map : {&memexport_readback_buffers_, &resolve_readback_buffers_})
+        for (const auto& entry : *map)
+          readback_bytes += uint64_t(entry.second.sizes[0]) + entry.second.sizes[1];
+      telemetry_.Set(GpuTelemetry::kReadbackAllocationBytes, readback_bytes);
+    }
     telemetry_.Set(GpuTelemetry::kMemoryBudgetBytes, budget);
     if (have_video_memory_info) {
       telemetry_.Set(GpuTelemetry::kAdapterMemoryUsedBytes, video_memory_info.CurrentUsage);

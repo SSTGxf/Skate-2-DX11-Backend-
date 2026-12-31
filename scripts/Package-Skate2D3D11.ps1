@@ -18,7 +18,7 @@ $files = [ordered]@{}
 foreach ($name in @('rexruntime.dll', 'rexgpu-xenos.dll')) { $files["runtime\$name"] = Join-Path $binaries $name }
 # The tests load the runtime from their own directory.
 foreach ($name in @('gpu_backend_test.exe', 'd3d11_unit_test.exe', 'd3d11_hardware_profile_test.exe', 'rexruntime.dll', 'rexgpu-xenos.dll')) { $files["selftest\$name"] = Join-Path $binaries $name }
-foreach ($name in @('DX11', 'DX11 Optimized', 'GTX 570 Optimized', 'GTX 570 Baseline', 'GTX 570 v0.2', 'GTX 570 FSR', 'GTX 570 Momentum', 'RDNA2 Momentum', 'DX11 Momentum Auto', 'GTX 570 Overdrive', 'RDNA2 Overdrive', 'DX11 Overdrive Auto', 'DX11 FSR', 'DX11 Performance', 'DX12', 'DX11 Diagnostics')) { $files["game-folder\Launch Skate 2 - $name.cmd"] = Join-Path $workspace "Launch Skate 2 - $name.cmd" }
+foreach ($name in @('DX11', 'DX11 Optimized', 'GTX 570 Optimized', 'GTX 570 Baseline', 'GTX 570 v0.2', 'GTX 570 FSR', 'GTX 570 Momentum', 'RDNA2 Momentum', 'DX11 Momentum Auto', 'GTX 570 Overdrive', 'RDNA2 Overdrive', 'DX11 Overdrive Auto', 'GTX 570 Residency', 'RDNA1 Residency', 'RDNA2 Residency', 'DX11 Residency Auto', 'DX11 FSR', 'DX11 Performance', 'DX12', 'DX11 Diagnostics')) { $files["game-folder\Launch Skate 2 - $name.cmd"] = Join-Path $workspace "Launch Skate 2 - $name.cmd" }
 foreach ($name in @('Launch-Skate2.ps1', 'Check-Skate2Runtime.ps1', 'Benchmark-Skate2.ps1', 'Compare-Skate2Benchmarks.ps1')) { $files["game-folder\scripts\$name"] = Join-Path $PSScriptRoot $name }
 $files['scripts\Install-Skate2D3D11.ps1'] = Join-Path $PSScriptRoot 'Install-Skate2D3D11.ps1'
 $files['scripts\Search-Skate2Optimizations.ps1'] = Join-Path $PSScriptRoot 'Search-Skate2Optimizations.ps1'

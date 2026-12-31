@@ -7,7 +7,7 @@
 
 namespace rex::ui::d3d11 {
 
-enum class HardwareProfile { kOff, kGF110, kRDNA2 };
+enum class HardwareProfile { kOff, kGF110, kRDNA2, kRDNA1 };
 
 // PCI device IDs, not marketing names. Unknown devices deliberately stay on
 // the existing path (including RDNA1, other Fermi dies, APUs and WARP).
@@ -39,6 +39,17 @@ constexpr HardwareProfile DetectHardwareProfile(uint32_t vendor, uint32_t device
 constexpr HardwareProfile SelectHardwareProfile(std::string_view requested, uint32_t vendor,
                                                 uint32_t device, bool software) {
   if (requested == "gf110") return HardwareProfile::kGF110;
+  if (requested == "rdna1") return HardwareProfile::kRDNA1;
+  if (requested == "residency-auto") {
+    if (!software && vendor == 0x1002) {
+      switch (device) {
+        case 0x7310: case 0x7312: case 0x7318: case 0x7319: case 0x731A:
+        case 0x731B: case 0x731E: case 0x731F: case 0x7340: case 0x7341:
+        case 0x7347: case 0x734F: case 0x7360: return HardwareProfile::kRDNA1;
+      }
+    }
+    return DetectHardwareProfile(vendor, device, software);
+  }
   if (requested == "rdna2") return HardwareProfile::kRDNA2;
   if (requested == "auto") return DetectHardwareProfile(vendor, device, software);
   return HardwareProfile::kOff;
@@ -48,13 +59,14 @@ constexpr std::string_view HardwareProfileName(HardwareProfile profile) {
   switch (profile) {
     case HardwareProfile::kGF110: return "gf110";
     case HardwareProfile::kRDNA2: return "rdna2";
+    case HardwareProfile::kRDNA1: return "rdna1";
     default: return "off";
   }
 }
 
 constexpr bool UseModernFeatures(std::string_view feature_level, HardwareProfile profile) {
   return feature_level == "max" ||
-         (feature_level == "profile" && profile == HardwareProfile::kRDNA2);
+         (feature_level == "profile" && (profile == HardwareProfile::kRDNA2 || profile == HardwareProfile::kRDNA1));
 }
 
 // Keep uploads bounded on PCIe 2.0. On RDNA2, batching small transfers from
@@ -63,7 +75,7 @@ constexpr uint32_t ReadAheadBlockBytes(HardwareProfile profile) {
   return profile == HardwareProfile::kGF110 ? (1u << 16) : (1u << 18);
 }
 constexpr uint64_t ReadAheadThresholdBytes(HardwareProfile profile) {
-  return profile == HardwareProfile::kRDNA2 ? 0 : (1u << 20);
+  return (profile == HardwareProfile::kRDNA2 || profile == HardwareProfile::kRDNA1) ? 0 : (1u << 20);
 }
 
 // Larger bounded reads only during upload-heavy frames. Avoid extra allocation
@@ -93,4 +105,17 @@ constexpr bool IsMemoryPressure(uint64_t used, uint64_t budget) {
   return budget && used >= budget - budget / 10;
 }
 
+// Hysteresis prevents repeated trimming at the threshold.
+constexpr bool ResidencyPressure(bool previous, uint64_t used, uint64_t budget) {
+  return budget && used >= budget - budget / (previous ? 5 : 10);
+}
+// Account for untracked driver allocations, without unsigned underflow.
+constexpr uint64_t ResidencyTextureBudget(uint64_t budget, uint64_t fixed,
+                                          uint64_t estimated, uint64_t actual,
+                                          bool pressure) {
+  const uint64_t overhead = actual > estimated ? actual - estimated : 0;
+  const uint64_t target = budget - budget / (pressure ? 5 : 10);
+  const uint64_t left = target > fixed ? target - fixed : 0;
+  return left > overhead ? left - overhead : 0;
+}
 }  // namespace rex::ui::d3d11

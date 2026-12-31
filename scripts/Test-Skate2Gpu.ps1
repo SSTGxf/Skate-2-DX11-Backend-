@@ -108,6 +108,13 @@ foreach ($scale in $Scales) {
         '--test_filter=edram_resident', "--test_output=out-resident-${scale}x"))
     Invoke-Test "compare-resident-fallback-${scale}x" 'gpu_backend_test.exe' @(
         '--test_filter=edram_resident', "--test_compare=out-d3d11-${scale}x,out-resident-${scale}x")
+    foreach ($profile in 'gf110', 'rdna1', 'rdna2') {
+        Invoke-Test "residency-$profile-${scale}x" 'gpu_backend_test.exe' ($d3d11 + @(
+            "--d3d11_hardware_profile=$profile", '--d3d11_feature_level=profile',
+            '--d3d11_optimizations=residency', "--test_output=out-residency-$profile-${scale}x"))
+        Invoke-Test "compare-residency-$profile-${scale}x" 'gpu_backend_test.exe' @(
+            "--test_compare=out-d3d11-${scale}x,out-residency-$profile-${scale}x")
+    }
     # Tiled resources, which Direct3D 12 uses for scaling, don't work in WARP on Windows Server
     # 2022, and rasterizer ordered views are too slow there.
     if (-not $SkipD3D12 -and -not ($Warp -and $scale -gt 1)) {

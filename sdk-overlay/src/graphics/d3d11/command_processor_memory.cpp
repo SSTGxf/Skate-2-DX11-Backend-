@@ -588,6 +588,10 @@ void D3D11CommandProcessor::FlushScheduledReadbacks() {
 void D3D11CommandProcessor::EvictOldReadbackBuffers() {
   for (ReadbackBufferMap* map : {&memexport_readback_buffers_, &resolve_readback_buffers_}) {
     std::erase_if(*map, [this](const ReadbackBufferMap::value_type& entry) {
+      if (residency_pressure_) {
+        return entry.second.last_used_frame <= frame_completed_ &&
+               entry.second.last_used_frame + 30 < frame_current_;
+      }
       return entry.second.last_used_frame + kReadbackBufferEvictionAgeFrames < frame_current_;
     });
   }

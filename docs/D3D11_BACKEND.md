@@ -28,6 +28,7 @@ All are in the F4 menu, and can be given as `--name=value`.
 | `d3d11_present_idleclean_sync` | `false` | Same wait as the port's `d3d12_present_idleclean_sync`. The launchers enable it for Direct3D 12 only. Direct3D 11 orders uploads and rendering itself, so here it only makes the CPU and the GPU take turns |
 | `d3d11_stencil_transfer_scan` | `false` | Experimental. At `11_0`, find out which stencil bits are used before transferring them. Slower on the GTX 570 |
 | `d3d11_present_sync_interval` | `0` | Host presentation interval. `0` never blocks the game's rendering |
+| `d3d11_output_fps_limit` | `0` | Host gameplay presentation cap: 0 (unlimited), 30, 40, 60, or any integer 1–240. Hot reload; UI drawing bypasses the cap. |
 | `d3d11_max_frame_latency` | `0` | Frames DXGI may queue. `0`: its default |
 | `d3d11_allow_variable_refresh_rate_and_tearing` | `true` | Tearing and VRR where supported |
 | `d3d11_shader_storage` | `true` | Persistent shader cache |
@@ -35,7 +36,7 @@ All are in the F4 menu, and can be given as `--name=value`.
 | `d3d11_debug` | `false` | Direct3D debug layer |
 | `gpu_telemetry_csv`, `gpu_telemetry_json` | empty | Statistics output, for either backend. See [benchmarking](BENCHMARKING.md) |
 
-Internal resolution (`draw_resolution_scale_x/y`), VSync, fullscreen and the 30/60/unlimited frame rate modes are the existing settings and work the same way. The simulation and the frame rate hook weren't changed.
+Internal resolution (`draw_resolution_scale_x/y`), VSync, fullscreen and the original/60/higher/unlimited guest frame rate modes are the existing settings and work the same way. The simulation and the frame rate hook weren't changed.
 
 ## How the source is organized
 
@@ -98,6 +99,22 @@ Textures not used recently are evicted when the total passes the budget. What th
 A flip-model swap chain is used where Windows supports it, with tearing when allowed, and a blit-model one otherwise. The guest and the display are independent: the newest guest frame is shown at each presentation. Statistics count presents submitted, presents displayed, presents that repeated a guest frame, and guest frames never shown, so duplicated frames can be told from slow rendering.
 
 Overlays such as RivaTuner Statistics Server draw from inside `Present`, on the game's own Direct3D 11 context. So presenting is done under the context lock, and with the original default state of the context, while everything else uses a separate one. It's that way around because in states made by an application, the Direct3D 10 methods silently do nothing, and an overlay may use them. If an overlay is loaded, the presenter counts what's drawn during `Present`, and the log says whether the overlay draws. If it doesn't, presenting without `DXGI_PRESENT_DO_NOT_WAIT` is tried. `--d3d11_present_separate_state=false` (`-OverlayCompatibility`) shares the state instead, which can corrupt the picture. It never waits for the display there, because that would stop the game's rendering: a frame latency waitable object is awaited before, without a lock. `present_locked_us` in the statistics is the time the lock was held.
+
+### Native output limiter (SplitFrame)
+
+In F4, set **UI/D3D11 → d3d11_output_fps_limit** to 30, 40, 60 or a custom integer (1–240). Set it back to 0 for the previous unlimited behavior. Close F4 for capped gameplay.
+
+From an installed player folder:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Launch-Skate2.ps1 -Backend d3d11 -FrameRate unlimited -RenderScale 2 -OutputFps 30
+```
+
+The existing Skate 2 frame-rate hook changes a guest presentation interval register and guest refresh. This new setting instead limits **host DXGI paints** before any backbuffer work, using monotonic high-resolution deadlines, phase correction, missed-slot skipping and no sleeps on the guest GPU or UI thread. Guest command processing, mailbox refresh, vblank, simulation clocks and audio settings are unchanged; the cap does not reduce the number of guest-rendered frames. DX12 is unchanged. Leaving the setting at 0 preserves the original path.
+
+The cap is best effort: it admits frames only when new paint requests arrive, not at independent timer ticks. Source FPS below the target, irregular source cadence, UI overlays, DXGI blocking, compositor refresh and capture duplicates may prevent an exact lock. UI paints bypass the limiter to keep menus responsive. Use 30 for the 60 Hz / 2× SplitFrame test and keep the overlay closed. This is not a game simulation limiter or a guarantee of 30 distinct captured FPS.
+
+Validation: deterministic portable pacing tests cover the timing math. Windows build/WARP checks and hardware tests are separate. On physical hardware, compare 0 and 30 in the same Skate 2 scene for 60 seconds, capture accepted and ETW-displayed presents, distinct source FPS, pacing, audio, replay, input and simulation speed. Then repeat with SplitFrame 2×. Do not treat accepted presents as displayed frames.
 
 ## Credits
 

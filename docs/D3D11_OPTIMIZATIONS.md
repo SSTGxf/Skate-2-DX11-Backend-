@@ -141,3 +141,53 @@ The worst frames with `all` were 0.36 and 0.52 s long, with 17 and 15 pipelines 
 **Precision.** Avoiding a copy also avoids its rounding. On devices that store 24-bit depth inexactly, each copy may change it by the smallest step, so there the optimized result is the more exact one. The random scenes only use values that every device stores exactly, so that the comparison can be strict. `edram_depth_precision` measures it for the device.
 
 **A bug found on the way.** Resolving the part of a render target that continues at the beginning of the EDRAM, from a surface that starts there, gave zeros. It's fixed in Direct3D 11. Direct3D 12 has the same bug, and is unchanged, as this update must not affect it.
+
+## Momentum V2.1 — Overdrive Residency (experimental)
+
+Use the new `residency` preset with `gf110`, `rdna1`, `rdna2`, or
+`residency-auto`. Older `auto`, `profile`, `overdrive`, `all` and DX12
+retain their existing behavior. Unknown automatic adapter IDs remain off.
+
+- **Lifetime audit:** tracks texture cache removals and bytes, readback
+  allocation bytes, staging allocation, texture budget and pressure. Logical
+  cache removal is not proof of immediate physical VRAM reclamation.
+- **Budget:** 90% enter / 80% exit hysteresis; reserves fixed resources and
+  observed driver overhead; permits eviction down to the real remaining
+  texture budget. Completed GPU submissions still gate eligible texture
+  destruction. Readback eviction shortens only for completed frames.
+  DXGI memory info is optional on older drivers; the 512 MiB guest mirror
+  remains intact.
+- **Upload:** at most two 1 MiB staging buffers, allocated lazily. A
+  nonblocking map failure or large/noneligible range uses the original
+  UpdateSubresource path. Existing guest dirty-page tracking remains the
+  authority; only adjacent requested ranges are coalesced, read-ahead
+  avoids valid gaps and is capped per frame (512 KiB GF110, 2 MiB modern).
+  Pressure disables speculation and staging. No guest writes are dropped.
+- **EDRAM:** preserve unrelated cached 32-bit tile dumps when a render
+  target is retired; source-specific invalidation prevents dangling source
+  keys. All original conservative invalidation and 64bpp fallbacks remain.
+- **CPU:** cache the adapter3 capability query and coalesce adjacent uploads;
+  retains Overdrive transfer binding and private constant-buffer caching.
+- **RTSS:** the Residency launcher automatically selects shared presentation
+  state if RTSS is running, or the runtime sees its hook at initialization.
+  Use `-OverlayMode Isolated` to override; `-OverlayMode Shared` or existing
+  `-OverlayCompatibility` forces shared mode. Restart if injected late.
+  Shared state changes overlay compatibility, not guest timing.
+- **FPS/pacing:** JSON session rates separate guest swaps, submitted host
+  presents, and repeated/unique submissions (not actual display refresh).
+  Existing guest percentiles retain their warmup exclusion. Optional
+  `-OutputFps 30` (or 40, 60, custom 1–240, 0 unlimited) caps host gameplay
+  paint admission without sleeping or changing simulation/audio timing;
+  UI bypasses the cap. The cap does not guarantee evenly spaced display
+  refreshes and may be quantized by available paint opportunities.
+- **Catalyst:** `Search-Skate2Optimizations.ps1 -HardwareProfile gf110`
+  offers Residency and single-factor ablations, rejects failed draws or
+  image differences, emits schema 2 JSON with guest P99 and peak memory
+  alongside GPU median. This is the backend-side interface, not a change to
+  the separate Catalyst application.
+- **Validation:** compare the original and new profiles at identical
+  resolution, route and frame-rate setting. Run at least 10 repeated laps,
+  record guest P99, minimum FPS, upload CPU stalls, texture/staging/readback
+  memory, adapter usage and RTSS repeat ratio. Check image equality via WARP
+  before testing physical GF110/RDNA1/RDNA2. No physical performance increase
+  or leak fix is presumed from portable policy tests.

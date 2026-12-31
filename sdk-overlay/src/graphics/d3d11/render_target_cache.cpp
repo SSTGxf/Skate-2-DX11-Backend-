@@ -46,7 +46,7 @@ REXCVAR_DEFINE_BOOL(d3d11_contiguous_depth_resolve, true, "GPU/D3D11",
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // Off until validated on the hardware, see docs/D3D11_OPTIMIZATIONS.md of the title.
 REXCVAR_DEFINE_STRING(d3d11_optimizations, "profile", "GPU/D3D11",
-                      "Optional optimizations: overdrive, profile (none with profile off), none, all, or names separated with commas (clear, "
+                      "Optional optimizations: residency, overdrive, profile (none with profile off), none, all, or names separated with commas (clear, "
                       "overwrite, lazy, stencil, known, batching, extent, resolve, shaders, "
                       "memory, transfercache, budgetaware, trimtargets, queryflush, resident, resolveconstants, adaptiveupload). A name with a minus is excluded, such as profile,-lazy")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
@@ -629,7 +629,8 @@ void D3D11RenderTargetCache::DestroyUnusedRenderTargetsIfNeeded() {
           tracked_render_targets_[render_target.tracked_] = nullptr;
         }
         done_resolves_.clear();
-        resident_edram_.Reset();
+        if (optimizations_.selectiveresident) resident_edram_.ForgetSource(&render_target);
+        else resident_edram_.Reset();
         for (DumpedTile& tile : dumped_tiles_) {
           if (tile.render_target == &render_target) {
             tile = {};

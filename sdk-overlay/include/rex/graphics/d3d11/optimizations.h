@@ -46,7 +46,11 @@ namespace rex::graphics::d3d11 {
   X(queryflush)                           \
   X(resident)                             \
   X(resolveconstants)                     \
-  X(adaptiveupload)
+  X(adaptiveupload) \
+  X(residencybudget) \
+  X(stagedupload) \
+  X(lifetimeaudit) \
+  X(selectiveresident)
 
 struct Optimizations {
 #define REX_X(name) bool name = false;
@@ -79,15 +83,20 @@ struct Optimizations {
         optimizations = {};
         is_known = true;
       }
-      if (name == "profile" || name == "overdrive") {
+      if (name == "profile" || name == "overdrive" || name == "residency") {
         is_known = true;
         if (profile != ui::d3d11::HardwareProfile::kOff) {
 #define REX_X(id) optimizations.id = enable;
           REX_D3D11_OPTIMIZATIONS(REX_X)
 #undef REX_X
           optimizations.transfercache = optimizations.budgetaware = optimizations.queryflush = enable;
-          if (name == "overdrive") {
+          if (name == "overdrive" || name == "residency") {
             optimizations.resident = optimizations.resolveconstants = optimizations.adaptiveupload = enable;
+          }
+          if (name == "residency") {
+            optimizations.residencybudget = optimizations.stagedupload =
+                optimizations.lifetimeaudit = optimizations.selectiveresident = enable;
+            optimizations.trimtargets = enable;
           }
           if (profile == ui::d3d11::HardwareProfile::kGF110) {
             optimizations.trimtargets = enable;

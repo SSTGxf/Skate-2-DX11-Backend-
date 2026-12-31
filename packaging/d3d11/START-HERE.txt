@@ -28,7 +28,10 @@ software test status. New hardware policies require physical GPU validation in t
      Launch Skate 2 - DX12.cmd               the same as DX11.cmd, with Direct3D 12
      Launch Skate 2 - DX11 Diagnostics.cmd   1x, unlimited FPS, detailed logs (slower)
    The DX11 ones save statistics in logs\performance.
-4. "Restore Original Runtime.cmd" puts the original files back.
+4. For SplitFrame, set F4 > UI/D3D11 > d3d11_output_fps_limit to 30 and close F4.
+   0 = unlimited, 40/60 or any integer 1-240 also accepted. See docs\D3D11_BACKEND.md.
+   This caps host output, not guest simulation; verify actual captured FPS.
+5. "Restore Original Runtime.cmd" puts the original files back.
 
 Direct3D 12 is never started when Direct3D 11 fails. The launcher shows an error instead.
 
@@ -43,3 +46,12 @@ docs\BENCHMARKING.md       how to compare the performance
 docs\D3D11_KNOWN_ISSUES.md known problems
 
 Your saves are in the userdata folder. Copying it somewhere first is a good idea.
+
+Momentum V2.1 Overdrive Residency (experimental):
+  Launch Skate 2 - GTX 570 Residency.cmd       1x, GF110
+  Launch Skate 2 - RDNA1 Residency.cmd         1x, RDNA1
+  Launch Skate 2 - RDNA2 Residency.cmd         2x, RDNA2
+  Launch Skate 2 - DX11 Residency Auto.cmd     1x, supported hardware detection
+Install both matching DLLs first. Existing launchers remain available.
+Start RTSS before the game; the new launchers choose shared mode automatically.
+RTSS counts host presents, not necessarily unique guest frames. See telemetry.

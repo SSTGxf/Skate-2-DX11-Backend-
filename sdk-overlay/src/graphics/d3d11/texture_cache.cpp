@@ -1857,7 +1857,16 @@ void D3D11TextureCache::BeginFrame() {
     last_begun_frame_ = current_frame;
     TextureCache::BeginSubmission(current_frame);
   }
+  const bool audit = command_processor_.GetRenderTargetCache().optimizations().lifetimeaudit;
+  const uint64_t before_count = audit ? GetTextureCount() : 0;
+  const uint64_t before_bytes = audit ? GetTextureMemoryBytes() : 0;
   TextureCache::CompletedSubmissionUpdated(command_processor_.GetCompletedFrame());
+  if (audit) {
+    command_processor_.telemetry().Add(GpuTelemetry::kTextureEvictions,
+        before_count - std::min<uint64_t>(before_count, GetTextureCount()));
+    command_processor_.telemetry().Add(GpuTelemetry::kTextureEvictedBytes,
+        before_bytes - std::min<uint64_t>(before_bytes, GetTextureMemoryBytes()));
+  }
 
   TextureCache::BeginFrame();
 

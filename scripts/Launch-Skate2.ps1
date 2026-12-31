@@ -18,7 +18,9 @@ param(
     [ValidateSet('d3d12', 'd3d11')][string]$Backend,
     # Direct3D 11 only. 11_0: what a GeForce GTX 400/500 supports, on any GPU. max: also optional features.
     [ValidateSet('11_0', 'max', 'profile')][string]$FeatureLevel,
-    [ValidateSet('off', 'auto', 'gf110', 'rdna2')][string]$HardwareProfile,
+    [ValidateSet('off', 'auto', 'residency-auto', 'gf110', 'rdna1', 'rdna2')][string]$HardwareProfile,
+    [ValidateRange(0, 240)][int]$OutputFps,
+    [ValidateSet('Auto','Shared','Isolated')][string]$OverlayMode,
     # Direct3D 11 only. Video memory to assume, such as 1280 for a GeForce GTX 570. 0 for the actual size.
     [ValidateRange(0, 65536)][int]$MemoryBudgetMB,
     # Direct3D 11 only. Part of the name of the GPU to use, such as 'GTX 570', instead of -Adapter.
@@ -63,6 +65,9 @@ try {
         throw 'skate2.exe is missing. If you downloaded the source, follow docs/BUILD.md. If you have a player package, extract all of its files before launching.'
     }
 
+    if ($PSBoundParameters.ContainsKey('OutputFps') -and $Backend -ne 'd3d11') {
+        throw '-OutputFps needs -Backend d3d11.'
+    }
     if ($Backend -eq 'd3d11' -or $Telemetry) {
         # An older runtime ignores the options it doesn't know, and would use Direct3D 12.
         $hasD3D11 = $true
@@ -84,6 +89,16 @@ try {
             }
     }
 
+    if ($Backend -eq 'd3d11' -and ($Optimizations -match '(^|,)-?(residency|residencybudget|stagedupload|lifetimeaudit|selectiveresident)(,|$)' -or
+        $HardwareProfile -in @('rdna1','residency-auto') -or $OverlayMode)) {
+        $gpu = Join-Path (Split-Path -Parent $executable) 'rexgpu-xenos.dll'
+        $ui = Join-Path (Split-Path -Parent $executable) 'rexruntime.dll'
+        if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($gpu)).Contains('resident_staging_bytes') -or
+            -not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($ui)).Contains('d3d11_present_rtss_auto')) {
+            throw 'Install both Momentum V2.1 Residency runtime DLLs first.'
+        }
+    }
+
     if ($Backend -eq 'd3d11' -and $Optimizations -match '(^|,)\s*-?(overdrive|resident|resolveconstants|adaptiveupload)\s*(,|$)') {
         $library = Join-Path (Split-Path -Parent $executable) 'rexgpu-xenos.dll'
         if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($library)).Contains('resident_edram_tiles_requested')) {
@@ -98,6 +113,13 @@ try {
         if ((Test-Path -LiteralPath $newRuntime -PathType Leaf) -and (Test-Path -LiteralPath $usedRuntime -PathType Leaf) -and
             (Get-FileHash -LiteralPath $newRuntime -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $usedRuntime -Algorithm SHA256).Hash) {
             throw 'Another Direct3D 11 build was extracted to this folder, but it is not installed. Run Install.cmd and select this folder, then launch again.'
+        }
+    }
+
+    if ($PSBoundParameters.ContainsKey('OutputFps')) {
+        $runtime = Join-Path (Split-Path -Parent $executable) 'rexruntime.dll'
+        if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($runtime)).Contains('d3d11_output_fps_limit')) {
+            throw 'The installed DX11 runtime does not support the native output FPS limiter. Install the updated runtime.'
         }
     }
 
@@ -143,6 +165,7 @@ try {
             if (-not $Optimizations) { $Optimizations = 'profile' }
         }
         if ($FeatureLevel) { $arguments += "--d3d11_feature_level=$FeatureLevel" }
+        if ($PSBoundParameters.ContainsKey('OutputFps')) { $arguments += "--d3d11_output_fps_limit=$OutputFps" }
         if ($PSBoundParameters.ContainsKey('MemoryBudgetMB')) { $arguments += "--d3d11_memory_budget_mb=$MemoryBudgetMB" }
         if ($DebugLayer) { $arguments += '--d3d11_debug=true' }
         if ($AdapterName) { $arguments += "--d3d11_adapter_name=$AdapterName" }
@@ -156,7 +179,17 @@ try {
         }
         if ($GpuProfiling) { $arguments += '--d3d11_gpu_profiling=true' }
         if ($TransferTrace) { $arguments += "--d3d11_transfer_trace=$TransferTrace" }
-        if ($OverlayCompatibility) { $arguments += '--d3d11_present_separate_state=false' }
+        if (-not $OverlayMode -and $Optimizations -match '(^|,)residency(,|$)') { $OverlayMode = 'Auto' }
+        if ($OverlayCompatibility -or $OverlayMode -eq 'Shared') {
+            $arguments += '--d3d11_present_separate_state=false'
+        } elseif ($OverlayMode -eq 'Isolated') {
+            $arguments += @('--d3d11_present_separate_state=true', '--d3d11_present_rtss_auto=false')
+        } elseif ($OverlayMode -eq 'Auto') {
+            $arguments += '--d3d11_present_rtss_auto=true'
+            if (Get-Process -Name RTSS -ErrorAction SilentlyContinue) {
+                $arguments += '--d3d11_present_separate_state=false'
+            }
+        }
         if ($Fsr) {
             $library = Join-Path (Split-Path -Parent $executable) 'rexruntime.dll'
             if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($library)).Contains('d3d11_fsr_sharpness')) {
@@ -169,7 +202,7 @@ try {
             $arguments += '--d3d11_fsr=false'
         }
     } elseif ($HardwareProfile -or $FeatureLevel -or $DebugLayer -or $PSBoundParameters.ContainsKey('MemoryBudgetMB') -or $AdapterName -or
-        $Optimizations -or $GpuProfiling -or $TransferTrace -or $OverlayCompatibility -or $Fsr) {
+        $Optimizations -or $GpuProfiling -or $TransferTrace -or $OverlayCompatibility -or $OverlayMode -or $Fsr) {
         throw 'These options need -Backend d3d11: -HardwareProfile, -FeatureLevel, -MemoryBudgetMB, -DebugLayer, -AdapterName, -Optimizations, -GpuProfiling, -TransferTrace, -OverlayCompatibility, -Fsr.'
     }
     if ($Telemetry) {

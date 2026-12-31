@@ -12,6 +12,7 @@
 #include <rex/graphics/d3d11/shared_memory.h>
 
 #include <algorithm>
+#include <cstring>
 
 #include <rex/graphics/d3d11/command_processor.h>
 #include <rex/logging.h>
@@ -103,6 +104,8 @@ void D3D11SharedMemory::Shutdown(bool from_destructor) {
   for (auto& view : uint_srvs_) {
     view.Reset();
   }
+  for (auto& slot : staging_) slot.Reset();
+  staging_next_ = 0;
   raw_uav_.Reset();
   raw_srv_.Reset();
   buffer_.Reset();
@@ -171,7 +174,7 @@ uint32_t D3D11SharedMemory::GetReadAheadPageCount(uint32_t page_end, uint32_t li
   const uint32_t block_bytes = adaptive_upload_
       ? ui::d3d11::AdaptiveReadAheadBlockBytes(profile, frame_bytes)
       : ui::d3d11::ReadAheadBlockBytes(profile);
-  if (!is_read_ahead_enabled_ || frame_bytes < minimum_frame_bytes) {
+  if (!is_read_ahead_enabled_ || memory_pressure_ || frame_bytes < minimum_frame_bytes) {
     return 0;
   }
   const uint32_t block_pages = block_bytes >> page_size_log2();
@@ -201,7 +204,46 @@ uint32_t D3D11SharedMemory::GetReadAheadPageCount(uint32_t page_end, uint32_t li
   }
   count = std::min(count, readable_count);
 #endif
+  if (staged_upload_) {
+    const uint64_t max_speculative = profile == ui::d3d11::HardwareProfile::kGF110
+                                         ? (512u << 10) : (2u << 20);
+    const uint64_t already = command_processor_.telemetry().GetFrame(GpuTelemetry::kUploadReadAheadBytes);
+    const uint64_t remaining_bytes = max_speculative > already ? max_speculative - already : 0;
+    count = uint32_t(std::min<uint64_t>(count, remaining_bytes >> page_size_log2()));
+  }
   return count;
+}
+
+uint64_t D3D11SharedMemory::GetStagingBytes() const {
+  return uint64_t(kStagingBytes) * (uint32_t(bool(staging_[0])) + uint32_t(bool(staging_[1])));
+}
+
+bool D3D11SharedMemory::TryStagedUpload(uint32_t start, uint32_t length) {
+  if (!staged_upload_ || memory_pressure_ || length < (64u << 10) || length > kStagingBytes)
+    return false;
+  auto& slot = staging_[staging_next_++ % 2];
+  if (!slot) {
+    D3D11_BUFFER_DESC desc = {};
+    desc.ByteWidth = kStagingBytes;
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    if (FAILED(command_processor_.GetDevice()->CreateBuffer(&desc, nullptr, &slot))) {
+      staged_upload_ = false;
+      return false;
+    }
+  }
+  auto* context = command_processor_.GetContext();
+  D3D11_MAPPED_SUBRESOURCE mapped = {};
+  if (FAILED(context->Map(slot.Get(), 0, D3D11_MAP_WRITE, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped))) {
+    command_processor_.telemetry().Add(GpuTelemetry::kStagingFallbacks);
+    return false;
+  }
+  std::memcpy(mapped.pData, memory().TranslatePhysical(start), length);
+  context->Unmap(slot.Get(), 0);
+  const D3D11_BOX box = {0, 0, 0, length, 1, 1};
+  context->CopySubresourceRegion(buffer_.Get(), 0, start, 0, 0, slot.Get(), 0, &box);
+  command_processor_.telemetry().Add(GpuTelemetry::kStagedUploadBytes, length);
+  return true;
 }
 
 bool D3D11SharedMemory::UploadRanges(
@@ -215,7 +257,15 @@ bool D3D11SharedMemory::UploadRanges(
   command_processor_.telemetry().Add(GpuTelemetry::kUploads, upload_page_ranges.size());
   uint32_t page_size_log2_value = page_size_log2();
   for (size_t i = 0; i < upload_page_ranges.size(); ++i) {
-    const auto& upload_range = upload_page_ranges[i];
+    // V2.1 merges only exactly adjacent dirty ranges. Never upload across a
+    // valid/GPU-written gap, even if doing so would reduce the call count.
+    auto upload_range = upload_page_ranges[i];
+    if (staged_upload_) {
+      while (i + 1 < upload_page_ranges.size() &&
+             upload_page_ranges[i + 1].first == upload_range.first + upload_range.second) {
+        upload_range.second += upload_page_ranges[++i].second;
+      }
+    }
     uint32_t start = upload_range.first << page_size_log2_value;
     // Do not speculatively upload the next explicitly requested range twice.
     // Preserve original read-ahead policy on the historical presets.
@@ -240,7 +290,8 @@ bool D3D11SharedMemory::UploadRanges(
     command_processor_.telemetry().Add(GpuTelemetry::kUploadBytes, length);
     command_processor_.telemetry().Add(GpuTelemetry::kUploadReadAheadBytes,
                                       uint64_t(read_ahead) << page_size_log2_value);
-    context->UpdateSubresource(buffer_.Get(), 0, &box, memory().TranslatePhysical(start), 0, 0);
+    if (!TryStagedUpload(start, length))
+      context->UpdateSubresource(buffer_.Get(), 0, &box, memory().TranslatePhysical(start), 0, 0);
   }
   return true;
 }

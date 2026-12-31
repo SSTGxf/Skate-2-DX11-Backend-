@@ -157,6 +157,9 @@ void GpuTelemetry::Initialize(std::vector<std::pair<std::string, std::string>> p
   recording_ = csv_file_ || !json_path_.empty();
   frame_ = 0;
   has_last_frame_ = false;
+  presentation_sample_seconds_ = 0;
+  presentation_first_ = {};
+  presentation_intervals_ = 0;
   frame_counters_ = {};
   totals_ = {};
   gauges_ = {};
@@ -241,6 +244,11 @@ void GpuTelemetry::EndFrame() {
     row.frame_ms = std::chrono::duration<double, std::milli>(now - last_frame_time_).count();
     row.counters = frame_counters_;
     row.gauges = gauges_;
+    if (!frame_) presentation_first_ = gauges_;
+    else {
+      presentation_sample_seconds_ = row.time_seconds;
+      presentation_intervals_ = frame_;
+    }
     // The first frame has no beginning.
     if (frame_ && row.time_seconds >= skip_seconds_) {
       frame_times_ms_.push_back(float(row.frame_ms));
@@ -327,6 +335,20 @@ std::string GpuTelemetry::BuildJsonSummary() const {
   json += fmt::format("\n  }},\n  \"skipped_seconds\": {:.3f},\n", skip_seconds_);
   json += "  \"guest_frame_time\": " +
           FormatStatistics(CalculateFrameTimeStatistics(frame_times_ms_), "  ") + ",\n";
+  if (presentation_sample_seconds_ > 0 && gauges_[kPresentsSubmitted]) {
+    const auto delta = [this](Gauge g) {
+      return gauges_[g] >= presentation_first_[g] ? gauges_[g] - presentation_first_[g] : 0;
+    };
+    const uint64_t submitted = delta(kPresentsSubmitted);
+    const uint64_t repeated = std::min(submitted, delta(kPresentsRepeated));
+    json += fmt::format(
+        "  \"session_rates\": {{\"seconds\": {:.3f}, \"guest_swap_fps\": {:.3f}, "
+        "\"present_submit_fps\": {:.3f}, \"unique_present_submit_fps\": {:.3f}, "
+        "\"repeat_submit_fps\": {:.3f}}},\n",
+        presentation_sample_seconds_, presentation_intervals_ / presentation_sample_seconds_,
+        submitted / presentation_sample_seconds_, (submitted - repeated) / presentation_sample_seconds_,
+        repeated / presentation_sample_seconds_);
+  }
   // Statistics of the GPU busy time. The frame rates in it are what would be
   // possible if nothing else was limiting.
   json += "  \"gpu_time\": " +

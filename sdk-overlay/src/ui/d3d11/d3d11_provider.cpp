@@ -33,8 +33,8 @@ REXCVAR_DEFINE_INT32(d3d11_adapter, -1, "UI/D3D11",
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 REXCVAR_DEFINE_STRING(d3d11_hardware_profile, "off", "UI/D3D11",
-                      "Experimental hardware policy: off, auto, gf110, rdna2. Explicit profiles are A/B overrides")
-    .allowed({"off", "auto", "gf110", "rdna2"})
+                      "Experimental hardware policy: off, auto, residency-auto, gf110, rdna1, rdna2. Explicit profiles are A/B overrides")
+    .allowed({"off", "auto", "residency-auto", "gf110", "rdna1", "rdna2"})
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 REXCVAR_DEFINE_STRING(d3d11_feature_level, "profile", "UI/D3D11",
@@ -43,6 +43,10 @@ REXCVAR_DEFINE_STRING(d3d11_feature_level, "profile", "UI/D3D11",
                       "Fermi or TeraScale 2 GPU would be asked to draw. max: allow the feature "
                       "level 11_1 and optional features where the device has them; profile: allow modern features only for RDNA2")
     .allowed({"11_0", "max", "profile"})
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+REXCVAR_DEFINE_BOOL(d3d11_present_rtss_auto, false, "UI/D3D11",
+                    "Select shared presentation context if RTSS is already loaded")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 REXCVAR_DEFINE_BOOL(d3d11_present_separate_state, true, "UI/D3D11",
@@ -364,7 +368,10 @@ bool D3D11Provider::Initialize() {
   multithread_->SetMultithreadProtected(TRUE);
 
   // Before anything is bound. See GetPresentContextState.
-  if (REXCVAR_GET(d3d11_present_separate_state)) {
+  const bool use_shared_for_rtss = REXCVAR_GET(d3d11_present_rtss_auto) &&
+      GetModuleHandleW(L"RTSSHooks64.dll") != nullptr;
+  if (use_shared_for_rtss) REXLOG_INFO("Direct3D 11: RTSS detected, using shared presentation state");
+  if (REXCVAR_GET(d3d11_present_separate_state) && !use_shared_for_rtss) {
     Microsoft::WRL::ComPtr<ID3D11Device1> device_1;
     Microsoft::WRL::ComPtr<ID3DDeviceContextState> own_state;
     if (SUCCEEDED(device_->QueryInterface(IID_PPV_ARGS(&device_1))) &&

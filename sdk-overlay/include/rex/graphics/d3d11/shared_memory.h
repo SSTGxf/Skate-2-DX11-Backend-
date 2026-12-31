@@ -46,6 +46,9 @@ class D3D11SharedMemory : public SharedMemory {
   // upload what's next to the requested pages. Most of the time of small uploads is for
   // protecting the pages, not for copying.
   void SetReadAheadEnabled(bool enabled) { is_read_ahead_enabled_ = enabled; }
+  void SetStagedUploadEnabled(bool enabled) { staged_upload_ = enabled; }
+  void SetMemoryPressure(bool pressure) { memory_pressure_ = pressure; }
+  uint64_t GetStagingBytes() const;
   void SetAdaptiveUploadEnabled(bool enabled) { adaptive_upload_ = enabled; }
 
   // For knowing how many resolves are overwritten by other ones without having been read, only
@@ -76,6 +79,12 @@ class D3D11SharedMemory : public SharedMemory {
   D3D11CommandProcessor& command_processor_;
   bool is_read_ahead_enabled_ = false;
   bool adaptive_upload_ = false;
+  bool staged_upload_ = false;
+  bool memory_pressure_ = false;
+  static constexpr uint32_t kStagingBytes = 1u << 20;
+  Microsoft::WRL::ComPtr<ID3D11Buffer> staging_[2];
+  uint32_t staging_next_ = 0;
+  bool TryStagedUpload(uint32_t start, uint32_t length);
   struct ResolvedRange {
     uint32_t start;
     uint32_t end;
